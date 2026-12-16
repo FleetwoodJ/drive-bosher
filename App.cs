@@ -112,32 +112,32 @@ partial class MainForm : Form {
         if (demo) Theme.Dark = asked;
         Text_.Warm = prefs.Warm; Text_.Hot = prefs.Hot;
 
-        side = new Panel { Dock = DockStyle.Left, Width = U(286) };
+        side = new Panel { Dock = DockStyle.Left, Width = U(288) };
         brand = new Panel { Dock = DockStyle.Top, Height = U(92) };
         brand.Paint += delegate(object s, PaintEventArgs e) {
             var g = e.Graphics;
-            Theme.Box(g, new RectangleF(U(20), U(22), U(40), U(40)), 12, Theme.Accent);
-            Icons.Draw(g, "drive", new RectangleF(U(29), U(31), U(22), U(22)), Color.White);
+            Theme.Box(g, new RectangleF(U(24), U(22), U(40), U(40)), 12, Theme.Accent);
+            Icons.Draw(g, "zeroed", new RectangleF(U(32), U(30), U(24), U(24)), Color.White, 2.4f);
         };
-        name = new Label { Text = "Drive Bosher", Font = Theme.Font(17, true), AutoSize = true, Location = new Point(U(70), U(20)), BackColor = Color.Transparent };
-        sub.Location = new Point(U(72), U(45)); sub.Size = Theme.Sz(208, 34); sub.Font = Theme.Font(11); sub.BackColor = Color.Transparent;
+        name = new Label { Text = "Drive Bosher", Font = Theme.Font(17, true), AutoSize = true, Location = new Point(U(76), U(21)), BackColor = Color.Transparent };
+        sub.Location = new Point(U(78), U(46)); sub.Size = Theme.Sz(202, 34); sub.Font = Theme.Font(11); sub.BackColor = Color.Transparent;
         brand.Controls.Add(name); brand.Controls.Add(sub);
 
         tools = new Panel { Dock = DockStyle.Bottom };
         install = new Btn("Install Smart Monitoring Tools", Kind.Warning, delegate { InstallSmartctl(); }, "download");
         var refresh = new Btn("Refresh drives", Kind.Secondary, delegate { Reload(); }, "refresh");
         var export = new Btn("Export all (PDF)", Kind.Primary, delegate { ExportAll(); }, "download");
-        foreach (var b in new[] { install, refresh, export }) { b.Width = U(256); tools.Controls.Add(b); }
+        foreach (var b in new[] { install, refresh, export }) { b.Width = U(248); tools.Controls.Add(b); }
         Action stack = () => {
-            int y = U(12);
-            foreach (var b in new[] { install, refresh, export }) { if (b == install && !showInstall) continue; b.Location = new Point(U(14), y); y += U(48); }
-            tools.Height = y + U(10);
+            int y = U(16);
+            foreach (var b in new[] { install, refresh, export }) { if (b == install && !showInstall) continue; b.Location = new Point(U(20), y); y += U(50); }
+            tools.Height = y + U(8);
         };
         showInstall = demo || Smartctl() == null; install.Visible = showInstall; stack();
         restack = stack;
 
         cards.AutoScroll = false; cards.AutoSize = true; cards.AutoSizeMode = AutoSizeMode.GrowAndShrink;
-        cards.FlowDirection = FlowDirection.TopDown; cards.WrapContents = false; cards.Padding = new Padding(0, 0, 0, U(10));
+        cards.FlowDirection = FlowDirection.TopDown; cards.WrapContents = false; cards.Padding = new Padding(0, 0, 0, U(16));
         scroller = new Scroller { Dock = DockStyle.Fill };
         scroller.Hold(cards, U(44));
         side.Controls.Add(scroller); side.Controls.Add(tools); side.Controls.Add(brand);

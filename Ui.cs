@@ -164,6 +164,7 @@ static class Icons {
                 case "check": line(new float[] { 5, 12.5f, 10, 17.5f, 19, 7 }); break;
                 case "cross": line(new float[] { 6.5f, 6.5f, 17.5f, 17.5f }); line(new float[] { 17.5f, 6.5f, 6.5f, 17.5f }); break;
                 case "shield": line(new float[] { 12, 3, 20, 6.5f, 20, 12, 12, 21, 4, 12, 4, 6.5f, 12, 3 }); line(new float[] { 8.5f, 11.8f, 11, 14.3f, 15.5f, 9.2f }); break;
+                case "zeroed": ring(12, 12, 8.2f); line(new float[] { 6.3f, 17.7f, 17.7f, 6.3f }); break;
                 case "gear":
                     ring(12, 12, 3.4f); ring(12, 12, 7.4f);
                     for (int i = 0; i < 6; i++) { double a = i * Math.PI / 3; g.DrawLine(p, 12 + 7.4f * (float)Math.Cos(a), 12 + 7.4f * (float)Math.Sin(a), 12 + 10f * (float)Math.Cos(a), 12 + 10f * (float)Math.Sin(a)); }
@@ -211,7 +212,7 @@ class Btn : Button {
             if (down) fill = Theme.Tint(Color.Black, fill, .12);
         }
         var r = new RectangleF(.5f, .5f, Width - 1.5f, Height - 1.5f);
-        Theme.Box(g, r, 11, fill, border);
+        Theme.Box(g, r, 10, fill, border);
         if (Focused && ShowFocusCues) using (var p = Theme.Round(new RectangleF(3.5f, 3.5f, Width - 8, Height - 8), 8 * Theme.K)) using (var pen = new Pen(text) { DashStyle = DashStyle.Dot }) g.DrawPath(pen, p);
         int icon = Theme.U(17), gap = Theme.U(9);
         int tw = Text == "" ? 0 : TextRenderer.MeasureText(g, Text, Font).Width;
@@ -256,7 +257,7 @@ class Field : Panel {
         Controls.Add(Box);
     }
     protected override void OnPaint(PaintEventArgs e) {
-        Theme.Box(e.Graphics, new RectangleF(.5f, .5f, Width - 1.5f, Height - 1.5f), 11, Theme.Raised, Theme.Tint(Theme.Accent, Theme.Line, focus.Value));
+        Theme.Box(e.Graphics, new RectangleF(.5f, .5f, Width - 1.5f, Height - 1.5f), 10, Theme.Raised, Theme.Tint(Theme.Accent, Theme.Line, focus.Value));
     }
 }
 
@@ -341,7 +342,7 @@ class Sheet : Form {
 
     public void Heading(string title, string subtitle, Color colour, string icon) {
         Controls.Add(new Plate(0, 0, (int)Math.Round(ClientSize.Width / Theme.K), 92, Theme.Surface, (g, p) => {
-            Theme.Box(g, new RectangleF(Theme.U(24), Theme.U(23), Theme.U(48), Theme.U(48)), 15, Theme.Tint(colour, Theme.Surface, .15));
+            Theme.Box(g, new RectangleF(Theme.U(24), Theme.U(22), Theme.U(48), Theme.U(48)), 12, Theme.Tint(colour, Theme.Surface, .15));
             Icons.Draw(g, icon, new RectangleF(Theme.U(36), Theme.U(35), Theme.U(24), Theme.U(24)), colour);
             Theme.Text(g, title, 19.5f, true, Theme.Fg, new Rectangle(Theme.U(84), Theme.U(22), p.Width - Theme.U(94), Theme.U(27)));
             Theme.Text(g, subtitle, 12.5f, false, Theme.Dim, new Rectangle(Theme.U(85), Theme.U(50), p.Width - Theme.U(94), Theme.U(20)));
@@ -407,10 +408,10 @@ class Toast : Control {
         var g = e.Graphics; g.Clear(Parent == null ? Theme.Bg : Parent.BackColor);
         var r = new Rectangle(0, 0, Width - 1, Height - 1);
         Theme.Card(g, r, 14, true);
-        Theme.Box(g, new RectangleF(Theme.U(14), Theme.U(18), Theme.U(40), Theme.U(40)), 12, Theme.Tint(colour, Theme.Surface, .16));
-        Icons.Draw(g, icon, new RectangleF(Theme.U(23), Theme.U(27), Theme.U(22), Theme.U(22)), colour);
-        Theme.Text(g, title, 14, true, Theme.Fg, new Rectangle(Theme.U(66), Theme.U(17), Width - Theme.U(80), Theme.U(21)));
-        Theme.Text(g, body, 12, false, Theme.Dim, new Rectangle(Theme.U(66), Theme.U(39), Width - Theme.U(80), Theme.U(20)));
+        Theme.Box(g, new RectangleF(Theme.U(16), Theme.U(19), Theme.U(40), Theme.U(40)), 12, Theme.Tint(colour, Theme.Surface, .16));
+        Icons.Draw(g, icon, new RectangleF(Theme.U(25), Theme.U(28), Theme.U(22), Theme.U(22)), colour);
+        Theme.Text(g, title, 14, true, Theme.Fg, new Rectangle(Theme.U(68), Theme.U(18), Width - Theme.U(84), Theme.U(21)));
+        Theme.Text(g, body, 12, false, Theme.Dim, new Rectangle(Theme.U(68), Theme.U(40), Width - Theme.U(84), Theme.U(20)));
     }
     protected override void Dispose(bool disposing) { if (disposing) life.Dispose(); base.Dispose(disposing); }
 }
@@ -421,7 +422,7 @@ class Group : Control {
     public Action Toggle, Remove;
     readonly Tween turn, hover;
     public Group(string label, bool foldable) {
-        Label = label; Foldable = foldable; Size = Theme.Sz(252, 34); Margin = new Padding(Theme.U(14), Theme.U(10), 0, Theme.U(2));
+        Label = label; Foldable = foldable; Size = Theme.Sz(248, 34); Margin = new Padding(Theme.U(16), Theme.U(16), 0, Theme.U(4));
         turn = new Tween(this, 1, .3); hover = new Tween(this, 0, .3);
         Cursor = foldable ? Cursors.Hand : Cursors.Default; TabStop = foldable;
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.Selectable, true);
@@ -613,13 +614,13 @@ class Segment : Control {
     }
     protected override void OnPaint(PaintEventArgs e) {
         var g = e.Graphics; g.Clear(Parent == null ? Theme.Surface : Parent.BackColor);
-        Theme.Box(g, new RectangleF(.5f, .5f, Width - 1.5f, Height - 1.5f), 11, Theme.Raised, Theme.Line);
+        Theme.Box(g, new RectangleF(.5f, .5f, Width - 1.5f, Height - 1.5f), 10, Theme.Raised, Theme.Line);
         int each = Width / Math.Max(1, Titles.Length);
         for (int i = 0; i < Titles.Length; i++) {
             var box = new Rectangle(i * each + Theme.U(4), Theme.U(4), each - Theme.U(8), Height - Theme.U(8));
             bool on = i == Index;
-            if (on) Theme.Box(g, box, 9, Theme.Tint(Theme.Accent, Theme.Raised, .2), Theme.Accent);
-            else if (i == over) Theme.Box(g, box, 9, Theme.Tint(Theme.Fg, Theme.Raised, .05));
+            if (on) Theme.Box(g, box, 8, Theme.Tint(Theme.Accent, Theme.Raised, .2), Theme.Accent);
+            else if (i == over) Theme.Box(g, box, 8, Theme.Tint(Theme.Fg, Theme.Raised, .05));
             Theme.Text(g, Titles[i], 12.5f, true, on ? Theme.Accent : Theme.Fg,
                 new Rectangle(box.X, box.Y + Theme.U(7), box.Width, Theme.U(18)), TextFormatFlags.HorizontalCenter);
             if (i < Notes.Length) Theme.Text(g, Notes[i], 11, false, Theme.Dim,

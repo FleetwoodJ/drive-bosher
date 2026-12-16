@@ -15,14 +15,14 @@ class DriveCard : Control {
     public string[] Stages = { "Prepare", "Write zeros", "Read back" };
     readonly Tween hover, mark, bar;
     bool selected;
-    public int Indent { set { Margin = new Padding(Theme.U(14) + value, 0, 0, Theme.U(6)); Width = Theme.U(252) - value; } }
+    public int Indent { set { Margin = new Padding(Theme.U(16) + value, 0, 0, Theme.U(4)); Width = Theme.U(248) - value; } }
     public bool Selected {
         get { return selected; }
         set { selected = value; mark.To(value ? 1 : 0); Invalidate(); }
     }
 
     public DriveCard(MainForm app, Disk d, Record r, bool archived = false) {
-        App = app; Disk = d; Rec = r; Archived = archived; Size = Theme.Sz(252, 86); Margin = new Padding(Theme.U(14), 0, 0, Theme.U(6)); Cursor = Cursors.Hand; TabStop = true;
+        App = app; Disk = d; Rec = r; Archived = archived; Size = Theme.Sz(248, 86); Margin = new Padding(Theme.U(16), 0, 0, Theme.U(4)); Cursor = Cursors.Hand; TabStop = true;
         hover = new Tween(this, 0, .3); mark = new Tween(this, 0, .3); bar = new Tween(this, 0, .18);
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.Selectable, true);
         Idle();
@@ -88,10 +88,10 @@ class DriveCard : Control {
         }
         if (Focused && ShowFocusCues) using (var p = Theme.Round(new RectangleF(2, 2, Width - 5, Height - 5), U(11))) using (var pen = new Pen(Theme.Accent) { DashStyle = DashStyle.Dot }) g.DrawPath(pen, p);
         var behind = Theme.Tint(Theme.Raised, Theme.Side, lit);
-        Theme.Box(g, new RectangleF(U(13), U(17), U(40), U(40)), 12, Theme.Tint(Colour, behind, .15));
-        Icons.Draw(g, "drive", new RectangleF(U(22), U(26), U(22), U(22)), Stage == "READY" ? Theme.Fg : Colour);
-        int x = U(63), w = Width - x - U(10);
-        Theme.Text(g, Title, 13, true, Theme.Fg, new Rectangle(x, U(13), w, U(19)));
+        Theme.Box(g, new RectangleF(U(14), U(18), U(38), U(38)), 11, Theme.Tint(Colour, behind, .15));
+        Icons.Draw(g, "drive", new RectangleF(U(23), U(27), U(20), U(20)), Stage == "READY" ? Theme.Fg : Colour);
+        int x = U(60), w = Width - x - U(10);
+        Theme.Text(g, Title, 12.5f, true, Theme.Fg, new Rectangle(x, U(13), w, U(19)));
         Theme.Text(g, (Archived ? "Not connected" : "Disk " + Disk.Number) + "   " + Text_.Mask(Rec.Serial), 11.5f, false, Theme.Dim, new Rectangle(x, U(33), w, U(17)));
         g.SmoothingMode = SmoothingMode.AntiAlias;
         using (var b = new SolidBrush(Colour)) g.FillEllipse(b, x + U(2), U(58), U(7), U(7));
@@ -158,27 +158,27 @@ class Detail : Panel {
 
     void Arrange() {
         if (Erase == null) return;
-        var U = (Func<float, int>)Theme.U; int m = U(28), w = Width - 2 * m;
-        hero = new Rectangle(m, U(94), w, U(248));
+        var U = (Func<float, int>)Theme.U; int m = U(24), w = Width - 2 * m;
+        hero = new Rectangle(m, U(92), w, U(248));
         int y = hero.Bottom - U(56), x = hero.X + U(226);
-        foreach (var b in new[] { Erase, Quick, Full }) { b.Location = new Point(x, y); x += b.Width + U(10); }
+        foreach (var b in new[] { Erase, Quick, Full }) { b.Location = new Point(x, y); x += b.Width + U(8); }
         Stop.Location = new Point(hero.X + U(226), y);
-        x = m; y = U(570);
-        foreach (var b in new[] { Health, Check, Report, Listing, ViewLog, Forget }) { if (!b.Visible) continue; b.Location = new Point(x, y); x += b.Width + U(10); }
-        int top = U(646), room = Height - top - U(24);
+        x = m; y = U(576);
+        foreach (var b in new[] { Health, Check, Report, Listing, ViewLog, Forget }) { if (!b.Visible) continue; b.Location = new Point(x, y); x += b.Width + U(8); }
+        int top = U(634), room = Height - top - U(24);
         activity = new Rectangle(m, top, w, Math.Max(0, room));
         Log.Visible = room > U(80);
         int rows = Math.Max(0, (activity.Height - U(56)) / Math.Max(1, Log.RowHeight)); // whole rows only, so none is sliced
-        Log.SetBounds(activity.X + U(16), activity.Y + U(44), activity.Width - U(24), rows * Log.RowHeight);
+        Log.SetBounds(activity.X + U(16), activity.Y + U(44), activity.Width - U(28), rows * Log.RowHeight);
         Log.BackColor = Theme.Surface;
     }
 
     protected override void OnPaint(PaintEventArgs e) {
-        var g = e.Graphics; var U = (Func<float, int>)Theme.U; int m = U(28), w = Width - 2 * m;
+        var g = e.Graphics; var U = (Func<float, int>)Theme.U; int m = U(24), w = Width - 2 * m;
         g.SmoothingMode = SmoothingMode.AntiAlias;
         if (activity.Height > U(78)) {
             Theme.Card(g, activity);
-            Theme.Text(g, Theme.Spaced("ACTIVITY"), 10.5f, true, Theme.Dim, new Rectangle(activity.X + U(18), activity.Y + U(16), U(240), U(16)));
+            Theme.Text(g, Theme.Spaced("ACTIVITY"), 10.5f, true, Theme.Dim, new Rectangle(activity.X + U(16), activity.Y + U(16), U(240), U(16)));
         }
         var c = Card;
         if (c == null) { Empty(g, m, w); return; }
@@ -295,8 +295,8 @@ class Detail : Panel {
 
     static void Tile(Graphics g, int x, int y, int w, string icon, string label, string value, Color colour, bool alert) {
         var U = (Func<float, int>)Theme.U; var r = new Rectangle(x, y, w, U(100));
-        Theme.Card(g, r, 14);
-        if (alert) Theme.Box(g, new RectangleF(x + .5f, y + .5f, w - 1.5f, U(100) - 1.5f), 14, Color.FromArgb(22, colour), colour);
+        Theme.Card(g, r, 16);
+        if (alert) Theme.Box(g, new RectangleF(x + .5f, y + .5f, w - 1.5f, U(100) - 1.5f), 16, Color.FromArgb(22, colour), colour);
         Icons.Draw(g, icon, new RectangleF(x + U(17), y + U(18), U(16), U(16)), alert ? colour : Theme.Dim, 1.8f);
         Theme.Text(g, label.ToUpper(), 11, true, alert ? colour : Theme.Dim, new Rectangle(x + U(39), y + U(17), w - U(44), U(18)));
         Theme.Text(g, value, 28, true, colour, new Rectangle(x + U(14), y + U(46), w - U(22), U(40)));
@@ -305,8 +305,8 @@ class Detail : Panel {
     static void Result(Graphics g, int x, int y, int w, string icon, string label, string value, string when, string outcome) {
         var U = (Func<float, int>)Theme.U; var r = new Rectangle(x, y, w, U(88));
         var colour = outcome == "Passed" ? Theme.Green : outcome == "Failed" ? Theme.Red : outcome == "Not run" ? Theme.Dim : Theme.Amber;
-        Theme.Card(g, r, 14);
-        Theme.Box(g, new RectangleF(x + U(17), y + U(22), U(44), U(44)), 13, Theme.Tint(colour, Theme.Surface, .14));
+        Theme.Card(g, r, 16);
+        Theme.Box(g, new RectangleF(x + U(16), y + U(22), U(44), U(44)), 12, Theme.Tint(colour, Theme.Surface, .14));
         Icons.Draw(g, icon, new RectangleF(x + U(28), y + U(33), U(22), U(22)), colour);
         int tx = x + U(76);
         Theme.Text(g, label.ToUpper(), 11, true, Theme.Dim, new Rectangle(tx, y + U(14), w - U(88), U(18)));
