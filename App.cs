@@ -131,6 +131,7 @@ class MainForm : Form {
     readonly FlowLayoutPanel cards = new FlowLayoutPanel();
     readonly TextBox log = new TextBox();
     readonly Label sub = new Label();
+    Button install;
     readonly string root; readonly bool demo; readonly object gate = new object();
     int running;
 
@@ -141,9 +142,11 @@ class MainForm : Form {
         var head = new Panel { Dock = DockStyle.Top, Height = 72 };
         head.Controls.Add(new Label { Text = "Drive Bosher", Font = new Font("Segoe UI", 18f, FontStyle.Bold), AutoSize = true, Location = new Point(20, 8) });
         sub.AutoSize = true; sub.ForeColor = Ui.Dim; sub.Location = new Point(23, 46); head.Controls.Add(sub);
-        var top = new FlowLayoutPanel { Dock = DockStyle.Right, Width = 300, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(0, 20, 14, 0) };
+        var top = new FlowLayoutPanel { Dock = DockStyle.Right, Width = 520, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(0, 20, 14, 0) };
         top.Controls.Add(Ui.Button("Export all results", delegate { ExportAll(); }));
         top.Controls.Add(Ui.Button("Refresh drives", delegate { Reload(); }));
+        install = Ui.Button("Install Smart Monitoring Tools", delegate { InstallSmartctl(); }, Ui.Amber);
+        install.Visible = demo || Smartctl() == null; top.Controls.Add(install);
         head.Controls.Add(top);
         cards.Dock = DockStyle.Fill; cards.AutoScroll = true; cards.Padding = new Padding(20, 6, 0, 0);
         log.Multiline = true; log.ReadOnly = true; log.ScrollBars = ScrollBars.Vertical; log.Dock = DockStyle.Bottom; log.Height = 120;
@@ -200,6 +203,7 @@ class MainForm : Form {
         foreach (Control c in cards.Controls.Cast<Control>().ToList()) c.Dispose();
         cards.Controls.Clear();
         if (demo) { Demo(); return; }
+        install.Visible = Smartctl() == null;
         try {
             var all = Query(); var free = all.Where(d => d.Why == "").ToList();
             sub.Text = free.Count + " drive(s) available, " + (all.Count - free.Count) + " locked" + (Smartctl() == null ? "  -  smartctl not found, SMART is unavailable" : "");
@@ -208,6 +212,25 @@ class MainForm : Form {
                 if (Smartctl() != null) Job(card, "READING", delegate { ReadSmart(card); }, false);
             }
         } catch (Exception ex) { sub.Text = "Could not list drives: " + ex.Message; }
+    }
+
+    // Runs winget in a visible window, so any licence or source prompts are yours to answer
+    void InstallSmartctl() {
+        if (demo) { MessageBox.Show(this, "Demo mode: nothing is installed.", Text); return; }
+        if (MessageBox.Show(this, "Install smartmontools using Windows Package Manager (winget)?", Text, MessageBoxButtons.YesNo) != DialogResult.Yes) return;
+        try {
+            var p = Process.Start(new ProcessStartInfo("cmd.exe", "/c winget install -e --id smartmontools.smartmontools & pause") { UseShellExecute = false });
+            install.Enabled = false;
+            var t = new Thread(delegate() {
+                p.WaitForExit();
+                BeginInvoke((Action)delegate {
+                    install.Enabled = true;
+                    if (Smartctl() == null) MessageBox.Show(this, "smartmontools was not installed. You can download it from https://www.smartmontools.org", Text);
+                    else { install.Visible = false; if (running == 0) Reload(); }
+                });
+            });
+            t.IsBackground = true; t.Start();
+        } catch (Exception ex) { MessageBox.Show(this, "Could not start the install: " + ex.Message, Text); }
     }
 
     void Demo() {
@@ -248,7 +271,7 @@ class MainForm : Form {
     }
     // Tries the drive directly, then as a SATA disk behind a USB adapter
     static string SmartCall(int disk, string args) {
-        var exe = Smartctl(); if (exe == null) throw new Exception("smartctl not found. Run: winget install smartmontools.smartmontools");
+        var exe = Smartctl(); if (exe == null) throw new Exception("smartctl not found. Click Install Smart Monitoring Tools.");
         string o;
         if ((Run(exe, args + " /dev/pd" + disk, out o) & 3) == 0) return o;
         if ((Run(exe, "-d sat " + args + " /dev/pd" + disk, out o) & 3) == 0) return o;

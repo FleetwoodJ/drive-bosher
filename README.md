@@ -5,7 +5,7 @@ Windows app that runs SMART self-tests, fully erases hard drives and writes eBay
 **Status: compiles, but the disk, SMART and erase code has not been run on Windows. Test on a spare drive first.**
 
 ## Features
-- Quick and full SMART self-tests (needs smartmontools: `winget install smartmontools.smartmontools`)
+- Quick and full SMART self-tests (needs smartmontools; the app offers to install it with winget)
 - Health view per drive: status, temperature, firmware, interface, host reads and writes, SMART attributes
 - Full erase: removes partitions, writes zeros to every addressable sector, then reads the whole drive back
 - Per-drive report (HTML, PDF via Edge, PNG, log) and CSV of all drives, serials masked
