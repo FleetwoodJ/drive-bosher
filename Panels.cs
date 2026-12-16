@@ -298,7 +298,7 @@ class Detail : Panel {
         Theme.Card(g, r, 14);
         if (alert) Theme.Box(g, new RectangleF(x + .5f, y + .5f, w - 1.5f, U(100) - 1.5f), 14, Color.FromArgb(22, colour), colour);
         Icons.Draw(g, icon, new RectangleF(x + U(17), y + U(18), U(16), U(16)), alert ? colour : Theme.Dim, 1.8f);
-        Theme.Text(g, Theme.Spaced(label.ToUpper()), 10.5f, true, alert ? colour : Theme.Dim, new Rectangle(x + U(39), y + U(18), w - U(46), U(18)));
+        Theme.Text(g, label.ToUpper(), 11, true, alert ? colour : Theme.Dim, new Rectangle(x + U(39), y + U(17), w - U(44), U(18)));
         Theme.Text(g, value, 28, true, colour, new Rectangle(x + U(14), y + U(46), w - U(22), U(40)));
     }
 
@@ -309,7 +309,7 @@ class Detail : Panel {
         Theme.Box(g, new RectangleF(x + U(17), y + U(22), U(44), U(44)), 13, Theme.Tint(colour, Theme.Surface, .14));
         Icons.Draw(g, icon, new RectangleF(x + U(28), y + U(33), U(22), U(22)), colour);
         int tx = x + U(76);
-        Theme.Text(g, Theme.Spaced(label.ToUpper()), 10.5f, true, Theme.Dim, new Rectangle(tx, y + U(15), w - U(88), U(18)));
+        Theme.Text(g, label.ToUpper(), 11, true, Theme.Dim, new Rectangle(tx, y + U(14), w - U(88), U(18)));
         Theme.Text(g, value, 17, true, outcome == "Not run" ? Theme.Fg : colour, new Rectangle(tx - U(1), y + U(33), w - U(88), U(25)));
         Theme.Text(g, when.Trim() == "" ? "No date yet" : when, 11.5f, false, Theme.Dim, new Rectangle(tx, y + U(61), w - U(88), U(18)));
     }
