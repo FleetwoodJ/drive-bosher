@@ -538,7 +538,8 @@ partial class MainForm : Form {
     }
     public string HiddenArea(DriveCard c) {
         if (demo || Smartctl() == null) return null;
-        try { return Hidden(SmartCall(c.Disk.Number, "-i -j", 10000)); // short timeout: this runs while the user waits } catch (Exception) { return null; }
+        // Short timeout, because the confirmation dialog waits on this
+        try { return Hidden(SmartCall(c.Disk.Number, "-i -j", 10000)); } catch (Exception) { return null; }
     }
     public void Erase(DriveCard c) {
         if (c == null || (!demo && !Confirm(c))) return;
