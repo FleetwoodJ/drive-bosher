@@ -2,16 +2,12 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
-using System.Drawing;
-using System.Drawing.Imaging;
-using System.IO;
-using System.Linq;
 using System.Text;
 using System.Web.Script.Serialization;
 
 public class Disk {
     public int Number; public string Model = "", Serial = "", Letters = "", Why = "";
-    public long Size; public int Bus;
+    public long Size; public int Bus, Partitions;
     public int Tb { get { return (int)Math.Round(Size / 1e12); } }
 }
 
@@ -46,15 +42,21 @@ public class Smart {
 }
 
 public class Record {
-    public string Key = "", Model = "", Serial = "", FormFactor = "";
+    public string Key = "", Model = "", Serial = "", SmartSerial = "", FormFactor = "";
     public int Tb; public long Size; public long? Rpm;
     public string TestType = "", TestResult = "Not run", TestDate = "";
     public string EraseResult = "Not run", EraseDate = "", EraseTime = "";
     public bool? Healthy;
     public long? HoursFirst, Hours, Cycles, Temp, Reallocated, Pending, Uncorrectable;
 
+    // USB docks can report their own serial for every drive, so the drive's SMART serial is checked too
+    public bool IsOtherDrive(Smart s) { return SmartSerial != "" && s.Serial != "" && s.Serial != SmartSerial; }
+    public void ForgetResults() {
+        TestType = ""; TestResult = "Not run"; TestDate = ""; EraseResult = "Not run"; EraseDate = ""; EraseTime = "";
+        SmartSerial = ""; HoursFirst = null;
+    }
     public void Apply(Smart s) {
-        if (s.Model != "") Model = s.Model; if (s.Serial != "") Serial = s.Serial;
+        if (s.Model != "") Model = s.Model; if (s.Serial != "") Serial = SmartSerial = s.Serial;
         if (s.FormFactor != "") FormFactor = s.FormFactor; if (s.Rpm != null) Rpm = s.Rpm;
         Healthy = s.Healthy; Hours = s.Hours; Cycles = s.Cycles; Temp = s.Temp;
         Reallocated = s.Reallocated; Pending = s.Pending; Uncorrectable = s.Uncorrectable;
@@ -107,47 +109,6 @@ public static class Text_ {
         b.AppendLine("- Pending sectors: " + V(r.Pending));
         b.AppendLine("- Reported uncorrectable errors: " + V(r.Uncorrectable));
         if (extras.Trim() != "") { b.AppendLine(); b.AppendLine(extras.Trim()); }
-        return b.ToString();
-    }
-
-    static List<string[]> Rows(Record r) {
-        return new List<string[]> {
-            new[] { "SMART test", r.TestType + " " + r.TestResult }, new[] { "Test date", r.TestDate },
-            new[] { "Full erase and read-back", r.EraseResult }, new[] { "Erase date", r.EraseDate }, new[] { "Erase duration", r.EraseTime },
-            new[] { "SMART health", r.Healthy == null ? "-" : r.Healthy.Value ? "Passed" : "FAILED" },
-            new[] { "Power-on hours", V(r.HoursFirst) + " at first reading, " + V(r.Hours) + " latest" },
-            new[] { "Reallocated sectors", V(r.Reallocated) }, new[] { "Pending sectors", V(r.Pending) }, new[] { "Uncorrectable errors", V(r.Uncorrectable) } };
-    }
-    static string Esc(string s) { return s.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;"); }
-
-    public static string Html(Record r) {
-        var b = new StringBuilder("<!doctype html><meta charset='utf-8'><title>Drive report</title><style>body{font-family:Segoe UI,sans-serif;margin:40px;color:#17202e}table{border-collapse:collapse;width:100%}td{padding:9px 0;border-bottom:1px solid #ddd}td+td{text-align:right;font-weight:600}</style>");
-        b.Append("<h1>Drive Bosher report</h1><p>" + Esc(r.Model) + ", " + r.Tb + " TB, serial " + Esc(Mask(r.Serial)) + "</p><table>");
-        foreach (var row in Rows(r)) b.Append("<tr><td>" + Esc(row[0]) + "</td><td>" + Esc(row[1]) + "</td></tr>");
-        return b.Append("</table>").ToString();
-    }
-
-    public static void Png(Record r, string path) {
-        using (var bmp = new Bitmap(1200, 900)) using (var g = Graphics.FromImage(bmp))
-        using (var big = new Font("Segoe UI", 34, FontStyle.Bold, GraphicsUnit.Pixel)) using (var f = new Font("Segoe UI", 24, GraphicsUnit.Pixel)) {
-            g.Clear(Color.White); g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAlias;
-            g.DrawString((Name(r) == "" ? r.Model : Name(r) + " " + r.Tb + "TB"), big, Brushes.Black, 60, 50);
-            g.DrawString(r.Model + "   serial " + Mask(r.Serial), f, Brushes.DimGray, 62, 105);
-            int y = 190;
-            foreach (var row in Rows(r)) {
-                g.DrawString(row[0], f, Brushes.DimGray, 62, y);
-                g.DrawString(row[1], f, Brushes.Black, new RectangleF(540, y, 600, 40), new StringFormat { Alignment = StringAlignment.Far });
-                g.DrawLine(Pens.Gainsboro, 60, y + 46, 1140, y + 46); y += 64;
-            }
-            bmp.Save(path, ImageFormat.Png);
-        }
-    }
-
-    static string Q(string s) { if (s.Length > 0 && "=+-@".IndexOf(s[0]) >= 0 && s != "-") s = "'" + s; return "\"" + s.Replace("\"", "\"\"") + "\""; }
-    public static string Csv(IEnumerable<Record> records) {
-        var b = new StringBuilder("Model,Serial,TB,SMART test,Test result,Erase result,Health,Hours,Reallocated,Pending,Uncorrectable\r\n");
-        foreach (var r in records) b.Append(string.Join(",", new[] { r.Model, Mask(r.Serial), r.Tb.ToString(), r.TestType, r.TestResult, r.EraseResult,
-            r.Healthy == null ? "-" : r.Healthy.Value ? "Passed" : "Failed", "" + r.Hours, "" + r.Reallocated, "" + r.Pending, "" + r.Uncorrectable }.Select(Q)) + "\r\n");
         return b.ToString();
     }
 }

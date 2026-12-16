@@ -1,20 +1,37 @@
 # Drive Bosher
 
-Windows app that runs SMART self-tests, fully erases hard drives and writes eBay listing text.
+Windows app that fully erases hard drives, with SMART tests, a health view and PDF reports.
 
-**Status: compiles, but the disk, SMART and erase code has not been run on Windows. Test on a spare drive first.**
+> **Warning: a full erase permanently destroys all data and cannot be undone.** Unplug every drive you do not want erased, back up first, and only erase drives you own or have permission to erase.
+
+**Status: compiles and passes its tests on Linux, but has not been run on Windows. Try it on a spare drive first.**
+
+## Prerequisites
+- Windows 10 or 11, run as administrator
+- .NET Framework 4.8 (included in current Windows)
+- smartmontools, for SMART tests and health. The app has an install button, or run `winget install -e --id smartmontools.smartmontools`
+- Windows Package Manager and internet access, for that button
+
+These and the warnings are shown once on each new install and must be accepted.
 
 ## Features
-- Quick and full SMART self-tests (needs smartmontools; the app offers to install it with winget)
-- Health view per drive: status, temperature, firmware, interface, host reads and writes, SMART attributes
 - Full erase: removes partitions, writes zeros to every addressable sector, then reads the whole drive back
-- Per-drive report (HTML, PDF via Edge, PNG, log) and CSV of all drives, serials masked
+- Quick and full SMART self-tests, and a health view with SMART attributes
+- PDF report per drive or for all drives, serial numbers masked
 - eBay title and description from the drive's readings
 
-System, boot and page file disks are not listed, and every erase needs the last four of the serial typed in.
-Spare and remapped sectors are not reachable by overwriting.
+## Safety
+- System, boot, page file and app drives are never listed
+- Erasing needs a backup tick box and the last four characters of the serial typed in
+- The drive's identity is rechecked before anything is changed
+- Windows tools are started by full path, and `smartctl` is only loaded from Program Files
 
-Results, logs and exports are saved in `Documents\DriveBosher`.
+## Limits
+- Spare and remapped sectors cannot be reached by overwriting, and SSDs cannot be guaranteed erased
+- The report is a record of what the app did, not a certified erasure
+- The app is not code signed. Keep it in a folder only administrators can change, such as under Program Files
 
-## Build
-`sh build.sh` (Mono `mcs`). `DriveBosher.exe --demo` shows sample data and touches no drives.
+Results, logs and reports are saved in `Documents\DriveBosher`.
+
+## Build and test
+`sh build.sh` (Mono `mcs`). `sh tests/run.sh` (Mono and gcc; touches no real disk). `DriveBosher.exe --demo` shows sample data.

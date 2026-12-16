@@ -1,0 +1,68 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Text;
+
+static class Tests {
+    static int failed, total;
+    static void Check(bool ok, string what) { total++; if (!ok) failed++; Console.WriteLine((ok ? "  pass  " : "  FAIL  ") + what); }
+    static bool Throws<T>(Action a) where T : Exception { try { a(); return false; } catch (T) { return true; } }
+
+    static string Json(string serial, int realloc = 0, bool passed = true, int value = 100) {
+        return "{\"model_name\":\"ST10000NE0008-2PL103\",\"serial_number\":\"" + serial + "\",\"rotation_rate\":7200,\"form_factor\":{\"name\":\"3.5 inches\"},\"logical_block_size\":512," +
+            "\"smart_status\":{\"passed\":" + (passed ? "true" : "false") + "},\"power_on_time\":{\"hours\":171},\"ata_smart_data\":{\"self_test\":{\"status\":{\"value\":249,\"remaining_percent\":90}}}," +
+            "\"ata_smart_attributes\":{\"table\":[{\"id\":5,\"name\":\"Reallocated_Sector_Ct\",\"value\":" + value + ",\"worst\":100,\"thresh\":10,\"raw\":{\"value\":" + realloc + "}}," +
+            "{\"id\":241,\"name\":\"Total_LBAs_Written\",\"value\":100,\"worst\":253,\"thresh\":0,\"raw\":{\"value\":2000000000}}]}}";
+    }
+
+    static int Main() {
+        Console.WriteLine("SMART parsing and health");
+        var s = Smart.Parse(Json("SERIAL-ABCD"));
+        Check(s.TestStatus >> 4 == 15 && s.TestRemaining == 90, "running self-test is detected");
+        Check(s.Hours == 171 && s.Reallocated == 0, "hours and reallocated read");
+        Check(Health.Parse(Json("x")).Status == "Good", "healthy drive is Good");
+        Check(Health.Parse(Json("x", 8)).Status == "Caution", "reallocated sectors give Caution");
+        Check(Health.Parse(Json("x", 0, false)).Status == "Bad", "failed SMART gives Bad");
+        Check(Health.Parse(Json("x", 0, true, 5)).Status == "Bad", "attribute under threshold gives Bad");
+        Check(Health.Parse(Json("x")).Writes == "1.02 TB", "host writes converted");
+        Check(Health.Parse("{}").Status == "Unknown", "no data is Unknown, not Good");
+
+        Console.WriteLine("Results, listing and report");
+        var r = new Record { Tb = 10 }; r.Apply(s); r.TestType = "Full"; r.TestResult = "Passed"; r.EraseResult = "Passed";
+        Check(Pdf.Verdict(r) == "PASS", "tested and erased is PASS");
+        Check(Text_.Title(r).Length <= 80 && Text_.Title(r).Contains("IronWolf Pro 10TB"), "title fits eBay's 80 characters");
+        Check(Text_.Description(r, "").Contains("Tested and working"), "passed drive is called working");
+        r.Pending = 8; Check(Pdf.Verdict(r) == "FAIL", "pending sectors are FAIL"); r.Pending = 0;
+        r.TestResult = "Failed";
+        Check(!Text_.Description(r, "").Contains("Tested and working") && Pdf.Verdict(r) == "FAIL", "failed drive is not called working");
+        r.TestResult = "Passed"; r.EraseResult = "Failed"; Check(Pdf.Verdict(r) == "FAIL", "failed or stopped erase is FAIL");
+        r.EraseResult = "Not run"; Check(Pdf.Verdict(r) == "NOT ERASED", "unerased drive never shows PASS");
+        r.EraseResult = "Passed";
+        Check(r.IsOtherDrive(Smart.Parse(Json("SERIAL-WXYZ"))), "a different drive in the same dock is noticed");
+        var other = new Record(); other.Apply(s); other.EraseResult = "Passed"; other.ForgetResults();
+        Check(!other.Erased && other.SmartSerial == "", "its old results are cleared");
+
+        var pdf = "/tmp/db-report.pdf"; Pdf.Write(pdf, new[] { r, r });
+        var raw = Encoding.GetEncoding(28591).GetString(File.ReadAllBytes(pdf));
+        Check(raw.StartsWith("%PDF-1.4") && raw.Contains("/Count 2"), "PDF has one page per drive");
+        Check(!raw.Contains("SERIAL-ABCD") && raw.Contains("****ABCD"), "PDF masks the serial");
+        Check(Throws<InvalidOperationException>(() => Pdf.Write(pdf + ".x", new Record[0])), "empty export is refused");
+
+        Console.WriteLine("Erase and read-back (real code, image file in place of a disk)");
+        const int size = (9 << 20) + 512; // deliberately not a whole number of 4 MiB chunks
+        var image = "/tmp/db-disk.img"; var junk = new byte[size]; new Random(1).NextBytes(junk); File.WriteAllBytes(image, junk);
+        Environment.SetEnvironmentVariable("DB_IMAGE", image);
+        Check(Throws<Exception>(() => Raw.Pass(1, size, false, () => false, (a, b) => { })), "read-back rejects a disk with data on it");
+        Check(Throws<Exception>(() => Raw.Pass(1, 2000L << 30, true, () => false, (a, b) => { })) && File.ReadAllBytes(image).SequenceEqual(junk), "wrong size: refused, nothing written");
+        Check(Throws<OperationCanceledException>(() => Raw.Pass(1, size, true, () => true, (a, b) => { })), "Stop cancels the pass");
+        long last = 0; Raw.Pass(1, size, true, () => false, (done, all) => last = done);
+        var after = File.ReadAllBytes(image);
+        Check(last == size && after.Length == size && after.All(x => x == 0), "every byte is zero, including the final part chunk");
+        Raw.Pass(1, size, false, () => false, (a, b) => { }); Check(true, "read-back passes on the erased disk");
+        using (var f = File.OpenWrite(image)) { f.Position = size - 1; f.WriteByte(1); }
+        Check(Throws<Exception>(() => Raw.Pass(1, size, false, () => false, (a, b) => { })), "one stray byte in the last sector is caught");
+
+        Console.WriteLine((total - failed) + " of " + total + " passed");
+        return failed == 0 ? 0 : 1;
+    }
+}

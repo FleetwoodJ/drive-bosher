@@ -1,0 +1,9 @@
+#!/bin/sh
+# Runs on Linux with Mono and gcc. Does not touch any real disk.
+set -e
+cd "$(dirname "$0")"
+out=$(mktemp -d)
+gcc -shared -fPIC -o "$out/libshim.so" shim.c
+mcs -warn:4 -main:Tests -out:"$out/tests.exe" -r:System.Windows.Forms -r:System.Drawing -r:System.Management -r:System.Web.Extensions ../App.cs ../Core.cs ../Health.cs ../Pdf.cs Tests.cs
+echo "<configuration><dllmap dll=\"kernel32.dll\" target=\"$out/libshim.so\"/></configuration>" > "$out/tests.exe.config"
+mono "$out/tests.exe"
