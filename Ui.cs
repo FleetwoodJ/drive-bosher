@@ -240,7 +240,7 @@ class Field : Panel {
         SetBounds(Theme.U(x), Theme.U(y), Theme.U(width), Theme.U(height)); BackColor = Theme.Surface; DoubleBuffered = true;
         focus = new Tween(this, 0, .3);
         Box.BorderStyle = BorderStyle.None; Box.BackColor = Theme.Raised; Box.ForeColor = Theme.Fg; Box.Font = Theme.Font(13);
-        Box.Multiline = multiline; Box.WordWrap = true; Box.ScrollBars = multiline ? ScrollBars.Vertical : ScrollBars.None;
+        Box.Multiline = multiline; Box.WordWrap = true; Box.ScrollBars = ScrollBars.None;
         Box.SetBounds(Theme.U(13), multiline ? Theme.U(10) : (Height - Box.PreferredHeight) / 2, Width - Theme.U(26), multiline ? Height - Theme.U(20) : Box.PreferredHeight);
         Box.HandleCreated += delegate { Theme.ScrollBars(Box); };
         Box.GotFocus += delegate { focus.To(1); }; Box.LostFocus += delegate { focus.To(0); };

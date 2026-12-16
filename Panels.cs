@@ -104,7 +104,7 @@ class DriveCard : Control {
 
 class Detail : Panel {
     public DriveCard Card;
-    public readonly Btn Quick, Full, Erase, Stop, Health, Report, Listing, ViewLog, Forget;
+    public readonly Btn Quick, Full, Erase, Stop, Health, Report, Listing, ViewLog, Forget, Check;
     public readonly ScrollList Log; public readonly Toast Note = new Toast();
     readonly Tween ring;
     Rectangle hero, activity;
@@ -122,8 +122,9 @@ class Detail : Panel {
         Listing = new Btn("Write listing", Kind.Secondary, delegate { app.Listing(Card); }, "tag");
         ViewLog = new Btn("Open log", Kind.Secondary, delegate { app.OpenLog(Card); }, "list");
         Forget = new Btn("Remove from archive", Kind.Secondary, delegate { app.Forget(Card); }, "cross");
+        Check = new Btn("Check it is empty", Kind.Secondary, delegate { app.CheckEmpty(Card); }, "check");
         foreach (var b in new[] { Erase, Quick, Full, Stop }) b.Behind = () => Theme.Surface;
-        foreach (var b in new[] { Erase, Quick, Full, Stop, Health, Report, Listing, ViewLog, Forget }) Controls.Add(b);
+        foreach (var b in new[] { Erase, Quick, Full, Stop, Health, Report, Listing, ViewLog, Forget, Check }) Controls.Add(b);
         Controls.Add(log); Controls.Add(Note);
     }
 
@@ -136,7 +137,7 @@ class Detail : Panel {
         var c = Card; bool has = c != null, busy = has && c.Busy, here = has && !c.Archived;
         foreach (var b in new[] { Erase, Quick, Full }) b.Visible = here && !busy;
         Stop.Visible = busy;
-        Health.Visible = here; Forget.Visible = has && c.Archived;
+        Health.Visible = here; Check.Visible = here && !busy; Forget.Visible = has && c.Archived;
         foreach (var b in new[] { Report, Listing, ViewLog }) b.Visible = has;
         if (has) { Report.Enabled = !busy; Listing.Enabled = !busy && c.Rec.Tested; ring.To(c.Ring); }
         Arrange(); Invalidate();
@@ -151,7 +152,7 @@ class Detail : Panel {
         foreach (var b in new[] { Erase, Quick, Full }) { b.Location = new Point(x, y); x += b.Width + U(10); }
         Stop.Location = new Point(hero.X + U(226), y);
         x = m; y = U(570);
-        foreach (var b in new[] { Health, Report, Listing, ViewLog, Forget }) { if (!b.Visible) continue; b.Location = new Point(x, y); x += b.Width + U(10); }
+        foreach (var b in new[] { Health, Check, Report, Listing, ViewLog, Forget }) { if (!b.Visible) continue; b.Location = new Point(x, y); x += b.Width + U(10); }
         int top = U(646), room = Height - top - U(24);
         activity = new Rectangle(m, top, w, Math.Max(0, room));
         Log.Visible = room > U(80);
@@ -225,7 +226,7 @@ class Detail : Panel {
         }
 
         int x = hero.X + U(226), w = hero.Right - U(22) - x, y = hero.Y + U(28);
-        var head = c.Busy ? c.StageText : c.Stage == "PASSED" ? "Passed" : c.Stage == "FAILED" ? "Failed" : c.Archived ? "Archived" : "Ready";
+        var head = c.Busy ? (c.Stage == "VERIFYING" ? "Reading back" : c.StageText) : c.Stage == "PASSED" ? "Passed" : c.Stage == "FAILED" ? "Failed" : c.Archived ? "Archived" : "Ready";
         Theme.Text(g, head, 27, true, c.Stage == "READY" ? Theme.Fg : c.Colour, new Rectangle(x - U(2), y, w, U(36))); y += U(38);
         if (c.Busy && c.Rate != "") {
             Theme.Text(g, c.Rate + "   ·   " + c.Amount + "   ·   " + c.Left_, 13, false, Theme.Fg, new Rectangle(x, y, w, U(20))); y += U(21);

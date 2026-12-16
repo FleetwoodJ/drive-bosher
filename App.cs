@@ -442,8 +442,10 @@ partial class MainForm : Form {
                 if (!real || stopped) return;
                 bool bad = problem || c.Rec.TestResult == "Failed" || c.Rec.EraseResult == "Failed";
                 Alert(bad);
-                detail.Note.Pop(bad ? "Something went wrong" : name == "ERASING" ? "Erase finished" : "Test finished",
-                    bad ? c.Title + ": check the activity log" : name == "ERASING" ? "Every sector zeroed and read back" : c.Rec.TestType + " SMART test " + c.Rec.TestResult.ToLower(),
+                detail.Note.Pop(bad ? "Something went wrong" : name == "ERASING" ? "Erase finished" : name == "VERIFYING" ? "Drive is empty" : "Test finished",
+                    bad ? c.Title + ": check the activity log"
+                        : name == "ERASING" ? "Every sector zeroed and read back"
+                        : name == "VERIFYING" ? "Every sector read back as zero" : c.Rec.TestType + " SMART test " + c.Rec.TestResult.ToLower(),
                     bad ? Theme.Red : Theme.Green, bad ? "warn" : "check");
             });
         });
@@ -550,6 +552,28 @@ partial class MainForm : Form {
         // Short timeout, because the confirmation dialog waits on this
         try { return Hidden(SmartCall(c.Disk.Number, "-i -j", 10000)); } catch (Exception) { return null; }
     }
+    // Reads the whole drive and proves every sector is still zero. Writes nothing.
+    public void CheckEmpty(DriveCard c) {
+        if (c == null) return;
+        if (!demo && !Msg.Ask(this, "This reads every sector of " + c.Title + " and checks each one is zero. Nothing is written. It takes about as long as the read-back part of an erase.",
+            "Check the drive is empty?")) return;
+        Job(c, "VERIFYING", delegate {
+            Recheck(c.Disk);
+            var began = DateTime.Now; var shown = DateTime.MinValue;
+            long covered = Raw.Pass(c.Disk.Number, c.Disk.Size, false, () => c.Stop, (done, total) => {
+                if ((DateTime.Now - shown).TotalMilliseconds < 700 && done != total) return;
+                shown = DateTime.Now;
+                double secs = Math.Max(1, (shown - began).TotalSeconds), rate = done / secs;
+                var left = TimeSpan.FromSeconds((total - done) / Math.Max(1, rate));
+                c.Set("VERIFYING", "", (int)(done * 100 / total));
+                c.Progress((rate / 1e6).ToString("0") + " MB/s", "about " + Text_.Span(left) + " left",
+                    Text_.Finish(DateTime.Now.Add(left)), Text_.Big(done) + " of " + Text_.Big(total), 2);
+            });
+            c.Rec.Verified = covered; Save(c.Rec);
+            Log(c, "Checked " + covered.ToString("N0") + " bytes (" + Text_.Big(covered) + "): every one a zero, nothing was written");
+        }, true);
+    }
+
     public void Erase(DriveCard c) {
         if (c == null || (!demo && !Confirm(c))) return;
         Job(c, "ERASING", delegate {
