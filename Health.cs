@@ -62,7 +62,7 @@ public class Health {
     }
 
     public Form Window(string title, string bus, string letters) {
-        var f = new Sheet("Health - " + title, 900, 660);
+        var f = new Sheet("Health - " + title, 900, 700);
         Color c = Status == "Good" ? Theme.Green : Status == "Caution" ? Theme.Amber : Status == "Bad" ? Theme.Red : Theme.Dim;
         f.Heading(title, "Drive health, read from SMART", c, Status == "Good" ? "check" : Status == "Unknown" ? "drive" : "warn");
         Action<string, string, int, Color> tile = (k, v, x, col) => f.Controls.Add(new Plate(x, 90, 207, 68, Theme.Surface, (g, p) => {
@@ -85,22 +85,30 @@ public class Health {
         show.CheckedChanged += delegate { serial.Text = show.Checked ? Serial : masked; };
         f.Controls.Add(show);
 
-        var grid = new DataGridView { Left = Theme.U(24), Top = Theme.U(338), Width = Theme.U(852), Height = Theme.U(300), ReadOnly = true, AllowUserToAddRows = false, AllowUserToDeleteRows = false, AllowUserToResizeRows = false,
-            RowHeadersVisible = false, SelectionMode = DataGridViewSelectionMode.FullRowSelect, BorderStyle = BorderStyle.None, CellBorderStyle = DataGridViewCellBorderStyle.SingleHorizontal,
-            EnableHeadersVisualStyles = false, ColumnHeadersBorderStyle = DataGridViewHeaderBorderStyle.None, ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.DisableResizing,
-            ColumnHeadersHeight = Theme.U(32), BackgroundColor = Theme.Surface, GridColor = Theme.Line, MultiSelect = false };
-        grid.RowTemplate.Height = Theme.U(26);
-        var cell = grid.DefaultCellStyle; cell.BackColor = cell.SelectionBackColor = Theme.Surface; cell.ForeColor = cell.SelectionForeColor = Theme.Fg; cell.Font = Theme.Font(12.5f);
-        var header = grid.ColumnHeadersDefaultCellStyle; header.BackColor = header.SelectionBackColor = Theme.Raised; header.ForeColor = header.SelectionForeColor = Theme.Dim; header.Font = Theme.Font(12, true);
-        string[] cols = { "Status", "ID", "Attribute", "Current", "Worst", "Threshold", "Raw value" }; int[] widths = { 80, 50, 300, 80, 70, 90, 160 };
-        for (int i = 0; i < cols.Length; i++) grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = cols[i], Width = Theme.U(widths[i]), SortMode = DataGridViewColumnSortMode.NotSortable });
-        foreach (var a in Attributes) {
-            var row = grid.Rows[grid.Rows.Add((object[])a)];
-            var col = a[0] == "Bad" ? Theme.Red : a[0] == "Caution" ? Theme.Amber : Theme.Green;
-            row.Cells[0].Style.ForeColor = row.Cells[0].Style.SelectionForeColor = col;
-        }
-        grid.HandleCreated += delegate { Theme.ScrollBars(grid); };
-        grid.DataBindingComplete += delegate { grid.ClearSelection(); };
-        f.Controls.Add(grid); return f;
+        string[] cols = { "Status", "ID", "Attribute", "Current", "Worst", "Threshold", "Raw value" };
+        int[] at = { 16, 86, 136, 440, 526, 606, 700 };
+        var rows = Attributes;
+        var list = new ScrollList { RowHeight = Theme.U(25), Pad = Theme.U(4), BackColor = Theme.Surface };
+        list.SetBounds(Theme.U(26), Theme.U(398), Theme.U(848), Theme.U(25) * 10 + Theme.U(8));
+        list.Count = delegate { return rows.Count; };
+        list.Row = delegate(Graphics g, int i, Rectangle r) {
+            var a = rows[i];
+            if (i % 2 == 1) Theme.Box(g, new RectangleF(Theme.U(4), r.Y, r.Width - Theme.U(8), r.Height), 6, Theme.Tint(Theme.Raised, Theme.Surface, .55));
+            var mark = a[0] == "Bad" ? Theme.Red : a[0] == "Caution" ? Theme.Amber : Theme.Green;
+            for (int k = 0; k < cols.Length; k++) {
+                var box = new Rectangle(Theme.U(at[k]) - Theme.U(10), r.Y, Theme.U(k + 1 < at.Length ? at[k + 1] - at[k] : 150) - Theme.U(8), r.Height);
+                Theme.Text(g, a[k], 12, k == 0, k == 0 ? mark : k == 2 ? Theme.Fg : Theme.Dim, box, TextFormatFlags.VerticalCenter);
+            }
+        };
+        var frame = new Plate(24, 338, 852, 25 * 10 + 78, Theme.Surface, (g, p) => {
+            Theme.Card(g, new Rectangle(0, 0, p.Width - 1, p.Height - 1), 14);
+            Theme.Text(g, Theme.Spaced("SMART ATTRIBUTES"), 10.5f, true, Theme.Dim, new Rectangle(Theme.U(14), Theme.U(12), Theme.U(300), Theme.U(16)));
+            for (int k = 0; k < cols.Length; k++)
+                Theme.Text(g, cols[k], 11, false, Theme.Dim, new Rectangle(Theme.U(at[k]) - Theme.U(8), Theme.U(34), Theme.U(120), Theme.U(16)));
+            using (var pen = new Pen(Theme.Line)) g.DrawLine(pen, Theme.U(14), Theme.U(56), p.Width - Theme.U(14), Theme.U(56));
+        });
+        f.Controls.Add(list); f.Controls.Add(frame);
+        list.BringToFront();
+        return f;
     }
 }

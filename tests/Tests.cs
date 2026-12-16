@@ -30,7 +30,7 @@ static class Tests {
         Check(Text_.TempLevel(null) == 0 && Text_.TempLevel(49) == 0 && Text_.TempLevel(50) == 1 && Text_.TempLevel(60) == 2, "temperature warning levels");
 
         Console.WriteLine("Restart blocking and theme");
-        var form = new MainForm(true); var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        Motion.Still = true; var form = new MainForm(true); var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
         typeof(MainForm).GetField("running", flags).SetValue(form, 1);
         var message = new object[] { System.Windows.Forms.Message.Create(form.Handle, 0x11, IntPtr.Zero, IntPtr.Zero) };
         ((System.Windows.Forms.Message)message[0]).ToString();
@@ -56,8 +56,13 @@ static class Tests {
 
         var pdf = "/tmp/db-report.pdf"; Pdf.Write(pdf, new[] { r, r });
         var raw = Encoding.GetEncoding(28591).GetString(File.ReadAllBytes(pdf));
-        Check(raw.StartsWith("%PDF-1.4") && raw.Contains("/Count 2"), "PDF has one page per drive");
+        Check(raw.StartsWith("%PDF-1.4") && raw.Contains("/Count 3"), "PDF has a summary page then one per drive");
+        Pdf.Write(pdf, new[] { r });
+        var one = Encoding.GetEncoding(28591).GetString(File.ReadAllBytes(pdf));
+        Check(one.Contains("/Count 1") && !one.Contains("(Summary)"), "a single drive gets a single page");
+        Check(one.Contains("Page 1 of 1") && raw.Contains("Page 3 of 3"), "pages are numbered");
         Check(!raw.Contains("SERIAL-ABCD") && raw.Contains("****ABCD"), "PDF masks the serial");
+        Check(!raw.Contains("(?)") && !raw.Contains("?  "), "no character the PDF fonts cannot print");
         Check(Throws<InvalidOperationException>(() => Pdf.Write(pdf + ".x", new Record[0])), "empty export is refused");
 
         Console.WriteLine("Erase and read-back (real code, image file in place of a disk)");
@@ -73,6 +78,19 @@ static class Tests {
         Raw.Pass(1, size, false, () => false, (a, b) => { }); Check(true, "read-back passes on the erased disk");
         using (var f = File.OpenWrite(image)) { f.Position = size - 1; f.WriteByte(1); }
         Check(Throws<Exception>(() => Raw.Pass(1, size, false, () => false, (a, b) => { })), "one stray byte in the last sector is caught");
+
+        // A length that is not a whole number of 8-byte words, to prove the last few bytes are covered
+        const int odd = (4 << 20) + 5;
+        var ragged = new byte[odd]; new Random(2).NextBytes(ragged); File.WriteAllBytes(image, ragged);
+        Check(Raw.Pass(1, odd, true, () => false, (a, b) => { }) == odd, "the pass reports the whole device length");
+        Check(File.ReadAllBytes(image).All(x => x == 0), "an odd-sized device is zeroed to the last byte");
+        Raw.Pass(1, odd, false, () => false, (a, b) => { });
+        for (int at = odd - 5; at < odd; at++) {
+            var spoilt = new byte[odd]; spoilt[at] = 0x5A; File.WriteAllBytes(image, spoilt);
+            if (!Throws<Exception>(() => Raw.Pass(1, odd, false, () => false, (a, b) => { }))) { Check(false, "stray byte at " + at + " is caught"); break; }
+            if (at == odd - 1) Check(true, "a stray byte anywhere in the ragged tail is caught");
+        }
+        File.Delete(image);
 
         Console.WriteLine((total - failed) + " of " + total + " passed");
         return failed == 0 ? 0 : 1;

@@ -8,6 +8,7 @@ using System.IO;
 using System.Linq;
 using System.Management;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography.X509Certificates;
 using System.Security.Principal;
 using System.Text;
 using System.Threading;
@@ -23,15 +24,18 @@ static class Raw {
     [DllImport("kernel32.dll", SetLastError = true)] static extern bool WriteFile(SafeFileHandle h, IntPtr buf, int len, out int done, IntPtr ov);
     [DllImport("kernel32.dll", SetLastError = true)] static extern bool FlushFileBuffers(SafeFileHandle h);
     [DllImport("kernel32.dll", SetLastError = true)] static extern bool DeviceIoControl(SafeFileHandle h, uint code, IntPtr i, int il, out long o, int ol, out int ret, IntPtr ov);
+    [DllImport("kernel32.dll", SetLastError = true, EntryPoint = "DeviceIoControl")] static extern bool Fsctl(SafeFileHandle h, uint code, IntPtr i, int il, IntPtr o, int ol, out int ret, IntPtr ov);
     [DllImport("kernel32.dll", SetLastError = true)] static extern IntPtr VirtualAlloc(IntPtr a, UIntPtr size, uint type, uint protect);
     [DllImport("kernel32.dll")] static extern bool VirtualFree(IntPtr a, UIntPtr size, uint type);
     const int Chunk = 4 << 20;
 
-    public static void Pass(int disk, long expected, bool write, Func<bool> stop, Action<long, long> progress) {
+    // Returns the number of bytes written or checked, which is the whole device
+    public static long Pass(int disk, long expected, bool write, Func<bool> stop, Action<long, long> progress) {
         // NO_BUFFERING so the verify pass reads the platters, not the Windows cache
         using (var h = CreateFile(@"\\.\PhysicalDrive" + disk, write ? 0xC0000000u : 0x80000000u, 3, IntPtr.Zero, 3, 0xA0000000u, IntPtr.Zero)) {
             if (h.IsInvalid) throw new Win32Exception(Marshal.GetLastWin32Error());
             long length; int ret;
+            Fsctl(h, 0x90083, IntPtr.Zero, 0, IntPtr.Zero, 0, out ret, IntPtr.Zero); // FSCTL_ALLOW_EXTENDED_DASD_IO: reach every sector, not just the space outside volumes
             if (!DeviceIoControl(h, 0x7405C, IntPtr.Zero, 0, out length, 8, out ret, IntPtr.Zero)) throw new Win32Exception(Marshal.GetLastWin32Error());
             if (Math.Abs(length - expected) > (64L << 20)) throw new Exception("Disk size does not match the selected drive.");
             var buf = VirtualAlloc(IntPtr.Zero, (UIntPtr)Chunk, 0x3000, 0x04); // page aligned and zero filled
@@ -45,11 +49,14 @@ static class Raw {
                     if (!ok || done != want) throw new Exception((write ? "Write" : "Read") + " error at byte " + pos + ": " + new Win32Exception(Marshal.GetLastWin32Error()).Message);
                     if (!write) {
                         Marshal.Copy(buf, copy, 0, want);
-                        for (int i = 0; i < want; i += 8) if (BitConverter.ToInt64(copy, i) != 0) throw new Exception("Data still present near byte " + (pos + i));
+                        int whole = want - want % 8;
+                        for (int i = 0; i < whole; i += 8) if (BitConverter.ToInt64(copy, i) != 0) throw new Exception("Data still present near byte " + (pos + i));
+                        for (int i = whole; i < want; i++) if (copy[i] != 0) throw new Exception("Data still present at byte " + (pos + i));
                     }
                     pos += want; progress(pos, length);
                 }
                 if (write && !FlushFileBuffers(h)) throw new Exception("The drive did not confirm the final write.");
+                return length;
             } finally { VirtualFree(buf, UIntPtr.Zero, 0x8000); }
         }
     }
@@ -66,9 +73,12 @@ partial class MainForm : Form {
     [StructLayout(LayoutKind.Sequential)] struct FlashInfo { public uint Size; public IntPtr Window; public uint Flags, Count, Timeout; }
     [DllImport("user32.dll")] static extern bool FlashWindowEx(ref FlashInfo info);
     readonly FlowLayoutPanel cards = new FlowLayoutPanel();
-    readonly TextBox log = new TextBox();
+    readonly ScrollList log = new ScrollList();
+    readonly List<Entry> entries = new List<Entry>();
+    class Entry { public string Time = "", Who = "", Text = ""; public Color Colour; }
     readonly Label sub = new Label();
     Btn install, themeButton; Panel side, brand, tools; Detail detail; Label name;
+    readonly ToolTip tip = new ToolTip();
     readonly string root; readonly bool demo; readonly object gate = new object();
     int running;
 
@@ -86,12 +96,11 @@ partial class MainForm : Form {
         if (!demo) Theme.Load(themeFile);
 
         side = new Panel { Dock = DockStyle.Left, Width = U(286) };
-        brand = new Panel { Dock = DockStyle.Top, Height = U(116) };
+        brand = new Panel { Dock = DockStyle.Top, Height = U(92) };
         brand.Paint += delegate(object s, PaintEventArgs e) {
             var g = e.Graphics;
             Theme.Box(g, new RectangleF(U(20), U(22), U(40), U(40)), 12, Theme.Accent);
             Icons.Draw(g, "drive", new RectangleF(U(29), U(31), U(22), U(22)), Color.White);
-            Theme.Text(g, "YOUR DRIVES", 10.5f, true, Theme.Dim, new Rectangle(U(22), U(90), U(200), U(16)));
         };
         name = new Label { Text = "Drive Bosher", Font = Theme.Font(17, true), AutoSize = true, Location = new Point(U(70), U(20)), BackColor = Color.Transparent };
         sub.Location = new Point(U(72), U(45)); sub.Size = Theme.Sz(208, 34); sub.Font = Theme.Font(11); sub.BackColor = Color.Transparent;
@@ -113,18 +122,26 @@ partial class MainForm : Form {
         cards.Dock = DockStyle.Fill; cards.AutoScroll = true; cards.FlowDirection = FlowDirection.TopDown; cards.WrapContents = false;
         side.Controls.Add(cards); side.Controls.Add(tools); side.Controls.Add(brand);
 
-        log.Multiline = true; log.ReadOnly = true; log.ScrollBars = ScrollBars.Vertical; log.Font = new Font("Consolas", 12f * Theme.K, GraphicsUnit.Pixel); log.BorderStyle = BorderStyle.None;
+        log.RowHeight = Theme.U(21); log.Pad = Theme.U(2); log.Stick = true;
+        log.Count = delegate { return entries.Count; };
+        log.Row = delegate(Graphics g, int i, Rectangle r) {
+            var row = entries[i];
+            using (var mono = new Font("Consolas", 11.5f * Theme.K, GraphicsUnit.Pixel))
+                TextRenderer.DrawText(g, row.Time, mono, new Rectangle(r.X + Theme.U(2), r.Y, Theme.U(64), r.Height), Theme.Dim, TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+            Theme.Text(g, row.Who, 11.5f, false, Theme.Dim, new Rectangle(r.X + Theme.U(70), r.Y, Theme.U(54), r.Height), TextFormatFlags.VerticalCenter);
+            Theme.Text(g, row.Text, 12, false, row.Colour, new Rectangle(r.X + Theme.U(128), r.Y, r.Width - Theme.U(130), r.Height), TextFormatFlags.VerticalCenter);
+        };
         detail = new Detail(this, log);
         themeButton = new Btn("", Kind.Secondary, delegate { Theme.Dark = !Theme.Dark; if (!demo) Theme.Save(themeFile); Restyle(); });
         themeButton.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-        var tip = new ToolTip(); tip.SetToolTip(themeButton, "Switch between light and dark");
+        tip.SetToolTip(themeButton, "Switch between light and dark");
         detail.Controls.Add(themeButton);
         var edge = new Panel { Dock = DockStyle.Left, Width = 1 };
         Controls.Add(detail); Controls.Add(edge); Controls.Add(side);
         edge.Name = "edge";
         Load += delegate { themeButton.Location = new Point(detail.Width - U(28) - themeButton.Width, U(26)); Restyle(); };
         Restyle();
-        cards.HandleCreated += delegate { Theme.ScrollBars(cards); }; log.HandleCreated += delegate { Theme.ScrollBars(log); };
+        cards.HandleCreated += delegate { Theme.ScrollBars(cards); };
         HandleCreated += delegate { Theme.TitleBar(this, Theme.Side); };
         FormClosing += delegate(object s, FormClosingEventArgs e) {
             if (running == 0) return;
@@ -140,19 +157,29 @@ partial class MainForm : Form {
         BackColor = Theme.Bg; ForeColor = Theme.Fg;
         side.BackColor = brand.BackColor = tools.BackColor = cards.BackColor = Theme.Side;
         Controls["edge"].BackColor = Theme.Line;
-        detail.BackColor = Theme.Bg; log.BackColor = Theme.Surface; log.ForeColor = Theme.Dim;
+        detail.BackColor = Theme.Bg; log.BackColor = Theme.Surface;
         name.ForeColor = Theme.Fg; sub.ForeColor = Theme.Dim;
         themeButton.Icon = Theme.Dark ? "sun" : "moon";
-        if (IsHandleCreated) { Theme.TitleBar(this, Theme.Side); Theme.ScrollBars(cards); Theme.ScrollBars(log); }
+        if (IsHandleCreated) { Theme.TitleBar(this, Theme.Side); Theme.ScrollBars(cards); }
+        foreach (var row in entries) if (row.Colour != Theme.Red && row.Colour != Theme.Amber) row.Colour = Theme.Fg;
         Invalidate(true);
     }
 
     public void Pick(DriveCard card) {
-        detail.Card = card;
+        if (detail == null) return;
+        bool sweep = detail.Card != card;
         foreach (var c in cards.Controls.OfType<DriveCard>()) c.Selected = c == card;
-        detail.Update_();
+        detail.Show_(card, sweep);
     }
-    public void Changed(DriveCard card) { if (detail != null && detail.Card == card) detail.Update_(); }
+    // Up and down arrows move through the drive list
+    public void Step(DriveCard from, int by) {
+        var all = cards.Controls.OfType<DriveCard>().ToList();
+        int i = all.IndexOf(from) + by;
+        if (i < 0 || i >= all.Count) return;
+        all[i].Focus(); Pick(all[i]);
+    }
+    public Detail Detail_ { get { return detail; } }
+    public void Changed(DriveCard card) { if (detail != null && detail.Card == card) detail.Refresh_(); }
 
     // Ask Windows not to restart or shut down while a drive is being worked on
     protected override void WndProc(ref Message m) {
@@ -177,11 +204,18 @@ partial class MainForm : Form {
     static string KeyOf(Disk d) { return Safe(d.Model + "_" + d.Serial); }
     string LogPath(DriveCard c) { return Path.Combine(root, "Logs", c.Rec.Key + ".log"); }
 
-    void Log(DriveCard c, string line) {
-        foreach (var serial in new[] { c.Disk.Serial, c.Rec.Serial }) if (serial.Length > 3) line = line.Replace(serial, Text_.Mask(serial));
-        line = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "  Disk " + c.Disk.Number + "  " + line;
-        lock (gate) try { File.AppendAllText(LogPath(c), line + Environment.NewLine); } catch { }
-        if (IsHandleCreated) BeginInvoke((Action)delegate { log.AppendText(line + Environment.NewLine); });
+    void Log(DriveCard c, string message) {
+        foreach (var serial in new[] { c.Disk.Serial, c.Rec.Serial }) if (serial.Length > 3) message = message.Replace(serial, Text_.Mask(serial));
+        var now = DateTime.Now;
+        lock (gate) try { File.AppendAllText(LogPath(c), now.ToString("yyyy-MM-dd HH:mm:ss") + "  Disk " + c.Disk.Number + "  " + message + Environment.NewLine); } catch { }
+        var row = new Entry { Time = now.ToString("HH:mm:ss"), Who = "Disk " + c.Disk.Number, Text = message,
+            Colour = message.StartsWith("ERROR") ? Theme.Red : message.Contains("Temperature") ? Theme.Amber : Theme.Fg };
+        if (IsHandleCreated) BeginInvoke((Action)delegate { Add(row); });
+    }
+    void Add(Entry row) {
+        entries.Add(row);
+        while (entries.Count > 600) entries.RemoveAt(0);
+        log.Changed();
     }
     void Save(Record r) { File.WriteAllText(Path.Combine(root, "Results", r.Key + ".json"), new JavaScriptSerializer().Serialize(r)); }
     Record LoadRecord(Disk d) {
@@ -221,21 +255,102 @@ partial class MainForm : Form {
         return disks.OrderBy(d => d.Number).ToList();
     }
 
+    public int Archived { get; private set; }
+    readonly List<KeyValuePair<Group, List<DriveCard>>> folders = new List<KeyValuePair<Group, List<DriveCard>>>();
+    Group archiveHead; bool archiveOpen = true;
+
     void Reload() {
         if (running > 0) { Msg.Info(this, "Wait for running jobs to finish before refreshing."); return; }
         foreach (Control c in cards.Controls.Cast<Control>().ToList()) c.Dispose();
-        cards.Controls.Clear(); Pick(null);
-        if (demo) { Demo(); return; }
-        ShowInstall(Smartctl() == null);
+        cards.Controls.Clear(); folders.Clear(); archiveHead = null; Archived = 0; Pick(null);
+        var live = new List<DriveCard>();
+        if (demo) live = Demo();
+        else {
+            ShowInstall(Smartctl() == null);
+            try {
+                var all = Query(); var free = all.Where(d => d.Why == "").ToList();
+                sub.Text = free.Count + " plugged in, " + (all.Count - free.Count) + " locked"
+                    + (Smartctl() == null ? "\nsmartctl not found, so SMART is unavailable" : "");
+                foreach (var d in free) live.Add(new DriveCard(this, d, LoadRecord(d)));
+            } catch (Exception ex) { sub.Text = "Could not list drives: " + ex.Message; }
+        }
+        Fill(live, demo ? DemoPast() : Past(live));
+        var first = cards.Controls.OfType<DriveCard>().FirstOrDefault();
+        if (first != null) Pick(first);
+        if (!demo) foreach (var card in live) if (Smartctl() != null) { var c = card; Job(c, "READING", delegate { ReadSmart(c); }, false); }
+    }
+
+    // Drives worked on before, read back from the saved results and grouped by the day they were erased
+    List<DriveCard> Past(List<DriveCard> live) {
+        var here = live.Select(c => c.Rec.Key).ToList();
+        var old = new List<DriveCard>();
         try {
-            var all = Query(); var free = all.Where(d => d.Why == "").ToList();
-            sub.Text = free.Count + " drive(s) available, " + (all.Count - free.Count) + " locked" + (Smartctl() == null ? "  -  smartctl not found, SMART is unavailable" : "");
-            foreach (var d in free) {
-                var card = new DriveCard(this, d, LoadRecord(d)); cards.Controls.Add(card);
-                if (Smartctl() != null) Job(card, "READING", delegate { ReadSmart(card); }, false);
+            var files = new DirectoryInfo(Path.Combine(root, "Results")).GetFiles("*.json").OrderByDescending(f => f.LastWriteTime).Take(400);
+            foreach (var f in files) {
+                Record r;
+                try { r = new JavaScriptSerializer().Deserialize<Record>(File.ReadAllText(f.FullName)); } catch { continue; }
+                if (r == null || r.Key == null) continue;
+                r.Key = Safe(r.Key); // the file decides the name, so never let it point somewhere else
+                if (r.Key == "" || here.Contains(r.Key)) continue;
+                var when = f.LastWriteTime;
+                DateTime said;
+                if (r.EraseDate != "" && DateTime.TryParse(r.EraseDate, out said)) when = said;
+                var disk = new Disk { Number = -1, Model = r.Model, Serial = r.Serial, Size = r.Size };
+                old.Add(new DriveCard(this, disk, r, true) { Tag = r.Erased ? (object)when.Date : null });
             }
-            if (cards.Controls.Count > 0) Pick((DriveCard)cards.Controls[0]);
-        } catch (Exception ex) { sub.Text = "Could not list drives: " + ex.Message; }
+        } catch { }
+        return old;
+    }
+
+    void Fill(List<DriveCard> live, List<DriveCard> old) {
+        cards.Controls.Add(new Group("ACTIVE", false) { N = live.Count });
+        foreach (var c in live) cards.Controls.Add(c);
+        Archived = old.Count;
+        if (old.Count == 0) return;
+        archiveHead = new Group("ARCHIVE", true) { N = old.Count, Open = archiveOpen };
+        archiveHead.Toggle = delegate { archiveOpen = archiveHead.Open; Fold(); };
+        cards.Controls.Add(archiveHead);
+        bool firstFolder = true;
+        foreach (var day in old.GroupBy(c => c.Tag).OrderByDescending(k => k.Key == null ? DateTime.MinValue : (DateTime)k.Key)) {
+            var members = day.ToList();
+            var folder = new Group(Day(day.Key), true) { N = members.Count, Open = firstFolder && archiveOpen };
+            var head = folder;
+            folder.Toggle = delegate { Fold(); if (!head.Open && members.Contains(Current)) Pick(null); };
+            folder.Remove = delegate { Forget(members, members.Count + " drives erased " + head.Label.ToLower()); };
+            folder.Indent = Theme.U(10);
+            cards.Controls.Add(folder);
+            foreach (var c in members) { c.Indent = Theme.U(10); cards.Controls.Add(c); }
+            folders.Add(new KeyValuePair<Group, List<DriveCard>>(folder, members));
+            firstFolder = false;
+        }
+        Fold();
+    }
+    static string Day(object key) {
+        if (key == null) return "Not erased";
+        var d = (DateTime)key;
+        return d == DateTime.Today ? "Today" : d == DateTime.Today.AddDays(-1) ? "Yesterday" : d.ToString("d MMMM yyyy");
+    }
+    void Fold() {
+        foreach (var f in folders) {
+            f.Key.Visible = archiveOpen;
+            foreach (var c in f.Value) c.Visible = archiveOpen && f.Key.Open;
+        }
+    }
+    public DriveCard Current { get { return detail == null ? null : detail.Card; } }
+
+    public void Forget(DriveCard card) { if (card != null) Forget(new List<DriveCard> { card }, card.Title); }
+    // Removes what this PC saved about a drive. The drive itself is never touched, and exported PDFs are kept.
+    public void Forget(List<DriveCard> list, string what) {
+        if (list.Count == 0 || list.Any(c => c.Busy)) return;
+        if (!Msg.Ask(this, "This deletes the saved results and activity log for " + what + " on this PC. The drive itself is not touched, and any PDF you exported is kept.",
+            list.Count == 1 ? "Remove this drive from the archive?" : "Remove " + list.Count + " drives from the archive?")) return;
+        var failed = 0;
+        foreach (var c in list) {
+            foreach (var p in new[] { Path.Combine(root, "Results", c.Rec.Key + ".json"), Path.Combine(root, "Logs", c.Rec.Key + ".log") })
+                try { if (File.Exists(p)) File.Delete(p); } catch { failed++; }
+        }
+        if (failed > 0) Msg.Info(this, "Some files could not be deleted. They may be open in another program.");
+        Reload();
     }
 
     // Runs winget in a visible window, so any licence or source prompts are yours to answer
@@ -243,6 +358,11 @@ partial class MainForm : Form {
         if (demo) { Msg.Info(this, "Demo mode: nothing is installed."); return; }
         if (!Msg.Ask(this, "This uses Windows Package Manager (winget) and needs internet access.", "Install smartmontools?")) return;
         var winget = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Microsoft\WindowsApps\winget.exe");
+        // This app runs as administrator and that folder is writable by the user, so only Microsoft's own signed winget is run
+        if (!Signed(winget, "Microsoft Corporation")) {
+            Msg.Info(this, "Windows Package Manager was not found, or is not the copy Microsoft signed. Install smartmontools yourself from https://www.smartmontools.org", "Cannot install from here");
+            return;
+        }
         try {
             var p = Process.Start(new ProcessStartInfo(SystemExe("cmd.exe"), "/c \"\"" + winget + "\" install -e --id smartmontools.smartmontools --source winget\" & pause") { UseShellExecute = false, WorkingDirectory = Environment.SystemDirectory });
             install.Enabled = false;
@@ -258,19 +378,43 @@ partial class MainForm : Form {
         } catch (Exception ex) { Msg.Info(this, "Could not start the install: " + ex.Message); }
     }
 
-    void Demo() {
-        sub.Text = "Demo data - nothing on this screen is a real drive";
-        string[] models = { "ST10000NE0008-2PL103", "ST10000NE0008-2PL103", "WDC WD120EFGX-68", "WDC WD120EFGX-68" };
-        for (int i = 0; i < 4; i++) {
-            var d = new Disk { Number = i + 1, Model = models[i], Serial = "DEMO000" + (i + 1), Size = (i < 2 ? 10 : 12) * 1000000000000L };
-            var r = new Record { Model = d.Model, Serial = d.Serial, Tb = d.Tb, Hours = i < 2 ? 171 : 4077, Temp = i == 0 ? 52 : 27 + i, Reallocated = 0, Pending = 0, Healthy = true };
-            if (i == 2) { r.TestType = "Full"; r.TestResult = "Passed"; r.EraseResult = "Passed"; }
-            var c = new DriveCard(this, d, r); cards.Controls.Add(c);
-            if (i == 0) { c.Busy = true; c.Set("ERASING", "190 MB/s  ·  about 5 h 40 m left in this pass", 62); }
-            if (i == 1) { c.Busy = true; c.Set("FULL SMART TEST", "The drive is testing itself. 40% done.", 40); }
+    List<DriveCard> Demo() {
+        sub.Text = "Demo data\nnothing here is a real drive";
+        var live = new List<DriveCard>();
+        var d = new Disk { Number = 1, Model = "ST10000NE0008-2PL103", Serial = "DEMO0001", Size = 10000000000000L, Bus = 7 };
+        var r = new Record { Key = "demo1", Model = d.Model, Serial = d.Serial, Tb = d.Tb, Size = d.Size, Hours = 171, Temp = 52, Cycles = 7, Reallocated = 0, Pending = 0, Healthy = true, Rpm = 7200, FormFactor = "3.5 inches" };
+        var card = new DriveCard(this, d, r); live.Add(card);
+        card.Busy = true; card.Set("ERASING", "", 62);
+        card.Progress("190 MB/s", "about 5 h 40 m left in this pass", Text_.Finish(DateTime.Now.AddHours(5.67)), "6.20 TB of 10.00 TB", 1);
+        string[,] sample = { { "21:04:11", "Disk 1", "=== ERASING" }, { "21:04:11", "Disk 1", "Removing the partitions" }, { "21:04:19", "Disk 1", "Writing zeros" },
+            { "22:31:02", "Disk 1", "Temperature 52 °C: running warm." }, { "19:50:07", "Disk 2", "=== FULL SMART TEST" }, { "21:12:44", "Disk 2", "Full SMART test: Passed" },
+            { "21:13:02", "Disk 2", "=== ERASING" }, { "07:41:55", "Disk 2", "Reading back" },
+            { "12:22:30", "Disk 2", "Read-back checked 12,000,138,625,024 bytes (12.00 TB): every one a zero" },
+            { "12:22:30", "Disk 2", "Erase passed: every addressable sector written with zeros and read back" } };
+        for (int i = 0; i < sample.GetLength(0); i++)
+            Add(new Entry { Time = sample[i, 0], Who = sample[i, 1], Text = sample[i, 2], Colour = sample[i, 2].Contains("Temperature") ? Theme.Amber : Theme.Fg });
+        return live;
+    }
+    // Stand-in archive for demo mode
+    List<DriveCard> DemoPast() {
+        var old = new List<DriveCard>();
+        object[,] rows = {
+            { "WDC WD120EFGX-68", 12000000000000L, "DEMO0002", 4077L, 0, 0, "Passed", "Passed", 0 },
+            { "WDC WD120EFGX-68", 12000000000000L, "DEMO0003", 4077L, 0, 0, "Passed", "Passed", 0 },
+            { "ST10000NE0008-2PL103", 10000000000000L, "DEMO0004", 171L, 0, 0, "Passed", "Passed", 1 },
+            { "ST8000VN004-2M2101", 8000000000000L, "DEMO0005", 19204L, 88, 6, "Failed", "Not run", 1 },
+            { "WDC WD80EFZZ-68", 8000000000000L, "DEMO0006", 9120L, 0, 0, "Passed", "Passed", 7 } };
+        for (int i = 0; i < rows.GetLength(0); i++) {
+            var when = DateTime.Today.AddDays(-(int)rows[i, 8]);
+            var r = new Record { Key = "demo-old-" + i, Model = (string)rows[i, 0], Serial = (string)rows[i, 2], Size = (long)rows[i, 1],
+                Tb = (int)Math.Round((long)rows[i, 1] / 1e12), Hours = (long)rows[i, 3], Reallocated = (int)rows[i, 4], Pending = (int)rows[i, 5],
+                Healthy = (string)rows[i, 6] != "Failed", TestType = "Full", TestResult = (string)rows[i, 6], TestDate = when.AddHours(9).ToString("d MMM yyyy HH:mm"),
+                EraseResult = (string)rows[i, 7], Rpm = 7200, FormFactor = "3.5 inches", Cycles = 14 + i };
+            if (r.Erased) { r.EraseDate = when.AddHours(12).ToString("d MMM yyyy HH:mm"); r.EraseTime = "15h 0" + i + "m"; r.Verified = (long)rows[i, 1] + 138625024L; }
+            var disk = new Disk { Number = -1, Model = r.Model, Serial = r.Serial, Size = r.Size };
+            old.Add(new DriveCard(this, disk, r, true) { Tag = r.Erased ? (object)when : null });
         }
-        Pick((DriveCard)cards.Controls[0]);
-        log.Text = "Sample activity (demo mode)\r\nDisk 1  === ERASING\r\nDisk 1  Writing zeros\r\nDisk 1  Temperature 52 °C: running warm.";
+        return old;
     }
 
     // Every job runs on its own thread, one per card
@@ -286,7 +430,12 @@ partial class MainForm : Form {
             catch (Exception ex) { problem = true; Log(c, "ERROR: " + ex.Message); }
             BeginInvoke((Action)delegate {
                 c.Busy = false; c.Idle(); if (--running == 0) Guard(false);
-                if (real && !stopped) Alert(problem || c.Rec.TestResult == "Failed" || c.Rec.EraseResult == "Failed");
+                if (!real || stopped) return;
+                bool bad = problem || c.Rec.TestResult == "Failed" || c.Rec.EraseResult == "Failed";
+                Alert(bad);
+                detail.Note.Pop(bad ? "Something went wrong" : name == "ERASING" ? "Erase finished" : "Test finished",
+                    bad ? c.Title + ": check the activity log" : name == "ERASING" ? "Every sector zeroed and read back" : c.Rec.TestType + " SMART test " + c.Rec.TestResult.ToLower(),
+                    bad ? Theme.Red : Theme.Green, bad ? "warn" : "check");
             });
         });
         t.IsBackground = true; t.Start();
@@ -298,6 +447,14 @@ partial class MainForm : Form {
         return File.Exists(path) ? path : null;
     }
     static string SystemExe(string name) { return Path.Combine(Environment.SystemDirectory, name); }
+    // True only if the file carries a trusted signature from the named publisher
+    static bool Signed(string path, string publisher) {
+        try {
+            if (!File.Exists(path)) return false;
+            var cert = new X509Certificate2(X509Certificate.CreateFromSignedFile(path));
+            return cert.Subject.IndexOf("O=" + publisher, StringComparison.OrdinalIgnoreCase) >= 0 && cert.Verify();
+        } catch (Exception) { return false; }
+    }
     // Commands go in on standard input, so there is no script file for another program to alter
     static string DiskPart(params string[] commands) {
         var p = Process.Start(new ProcessStartInfo(SystemExe("diskpart.exe")) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true });
@@ -337,6 +494,7 @@ partial class MainForm : Form {
         string type = full ? "Full" : "Quick", stage = type.ToUpper() + " SMART TEST";
         Job(c, stage, delegate {
             Recheck(c.Disk); ReadSmart(c);
+            c.Set(stage, "Asking the drive to test itself.", 0);
             c.Rec.TestType = type; c.Rec.TestResult = "Incomplete"; c.Rec.TestDate = DateTime.Now.ToString("d MMM yyyy HH:mm"); Save(c.Rec);
             SmartCall(c.Disk.Number, "-t " + (full ? "long" : "short") + " -j");
             bool seen = false; int polls = 0;
@@ -347,7 +505,7 @@ partial class MainForm : Form {
                 }
                 var s = ReadSmart(c);
                 if (s.TestStatus == null) throw new Exception("This drive or adapter does not report self-test status.");
-                if ((s.TestStatus.Value >> 4) == 15) { seen = true; c.Set(stage, type + " SMART test  " + (100 - s.TestRemaining) + "% done", 100 - s.TestRemaining); continue; }
+                if ((s.TestStatus.Value >> 4) == 15) { seen = true; c.Set(stage, "The drive is testing itself. Nothing is written or changed.", 100 - s.TestRemaining); continue; }
                 if (!seen) { if (++polls < 3) continue; throw new Exception("The test was never seen running, so there is no result."); }
                 int code = s.TestStatus.Value >> 4;
                 // 1 = aborted by host, 2 = interrupted by reset: not a drive failure
@@ -372,30 +530,48 @@ partial class MainForm : Form {
         } catch (Exception) { }
     }
 
+    // Smartctl warns about a Host Protected Area or Device Configuration Overlay, which hides sectors from Windows
+    public static string Hidden(string json) {
+        foreach (var flag in new[] { "HPA", "Host Protected", "DCO", "Device Configuration Overlay" })
+            if (json.IndexOf(flag, StringComparison.OrdinalIgnoreCase) >= 0) return flag.StartsWith("D") ? "DCO" : "HPA";
+        return null;
+    }
+    public string HiddenArea(DriveCard c) {
+        if (demo || Smartctl() == null) return null;
+        try { return Hidden(SmartCall(c.Disk.Number, "-i -j", 20000)); } catch (Exception) { return null; }
+    }
     public void Erase(DriveCard c) {
-        if (!demo && !Confirm(c)) return;
+        if (c == null || (!demo && !Confirm(c))) return;
         Job(c, "ERASING", delegate {
+            c.Progress("", "", "", "", 0);
             Recheck(c.Disk);
             if (Smartctl() != null) try { ReadSmart(c); } catch (DriveChanged) { throw; } catch (Exception ex) { Log(c, ex.Message); }
+            var hidden = HiddenArea(c);
+            if (hidden != null) Log(c, "WARNING: the drive reports a " + hidden + ", so some sectors may be hidden from Windows and will not be erased");
             var start = DateTime.Now;
             c.Rec.EraseResult = "Failed"; c.Rec.EraseDate = start.ToString("d MMM yyyy HH:mm"); c.Rec.EraseTime = ""; Save(c.Rec);
             // Remove partitions first: Windows blocks raw writes inside mounted volumes
             Recheck(c.Disk);
-            var o = DiskPart("select disk " + c.Disk.Number, "clean", "exit");
+            c.Set("ERASING", "Removing the partitions.", 0);
+            var o = DiskPart("select disk " + c.Disk.Number, "attributes disk clear readonly", "clean", "exit");
             Thread.Sleep(3000); Recheck(c.Disk);
-            if (Query().Find(k => k.Number == c.Disk.Number).Partitions != 0) throw new Exception("Could not remove the partitions: " + o);
+            var after = Query().Find(k => k.Number == c.Disk.Number);
+            if (after == null || after.Partitions != 0) throw new Exception("Could not remove the partitions: " + o);
             foreach (bool write in new[] { true, false }) {
                 var began = DateTime.Now; var shown = DateTime.MinValue; var checkedTemp = DateTime.MinValue;
                 string what = write ? "Writing zeros" : "Reading back"; Log(c, what);
                 Recheck(c.Disk); // disk numbers can move if something is unplugged
-                Raw.Pass(c.Disk.Number, c.Disk.Size, write, () => c.Stop, (done, total) => {
+                long covered = Raw.Pass(c.Disk.Number, c.Disk.Size, write, () => c.Stop, (done, total) => {
                     if ((DateTime.Now - shown).TotalMilliseconds < 700 && done != total) return;
                     shown = DateTime.Now;
                     if ((shown - checkedTemp).TotalSeconds >= 60) { checkedTemp = shown; CheckTemperature(c); }
-                    double secs = Math.Max(1, (shown - began).TotalSeconds), rate = done / secs; var left = TimeSpan.FromSeconds((total - done) / Math.Max(1, rate));
-                    int p = (int)(done * 100 / total);
-                    c.Set(write ? "ERASING" : "VERIFYING", (rate / 1e6).ToString("0") + " MB/s  ·  about " + (int)left.TotalHours + " h " + left.Minutes + " m left in this pass", p);
+                    double secs = Math.Max(1, (shown - began).TotalSeconds), rate = done / secs;
+                    var left = TimeSpan.FromSeconds((total - done) / Math.Max(1, rate));
+                    c.Set(write ? "ERASING" : "VERIFYING", "", (int)(done * 100 / total));
+                    c.Progress((rate / 1e6).ToString("0") + " MB/s", "about " + Text_.Span(left) + " left in this pass",
+                        Text_.Finish(DateTime.Now.Add(left)), Text_.Big(done) + " of " + Text_.Big(total), write ? 1 : 2);
                 });
+                if (!write) { c.Rec.Verified = covered; Log(c, "Read-back checked " + covered.ToString("N0") + " bytes (" + Text_.Big(covered) + "): every one a zero"); }
             }
             c.Rec.EraseResult = "Passed"; c.Rec.EraseTime = (DateTime.Now - start).ToString(@"d\d\ hh\h\ mm\m"); Save(c.Rec);
             Log(c, "Erase passed: every addressable sector written with zeros and read back");
@@ -437,8 +613,10 @@ partial class MainForm : Form {
     public void Export(DriveCard c) { SavePdf("drive_" + c.Disk.Tb + "TB_" + Text_.Mask(c.Rec.Serial).Replace("*", ""), new[] { c.Rec }); }
     void ExportAll() {
         // A running job has no result yet, so leave that drive out rather than report it as failed
-        var done = cards.Controls.OfType<DriveCard>().Where(c => !c.Busy || demo).Select(c => c.Rec).ToList();
-        if (done.Count < cards.Controls.OfType<DriveCard>().Count()) Msg.Info(this, "Drives with a job still running are left out of this report.");
+        var all = cards.Controls.OfType<DriveCard>().ToList();
+        var done = all.Where(c => !c.Busy).Select(c => c.Rec).ToList();
+        if (done.Count == 0) { Msg.Info(this, "There is nothing to report on yet."); return; }
+        if (done.Count < all.Count) Msg.Info(this, "Drives with a job still running are left out of this report.");
         SavePdf("all-drives", done);
     }
 
@@ -453,6 +631,7 @@ partial class MainForm : Form {
         bool demo = args.Contains("--demo");
         if (args.Contains("--light")) Theme.Dark = false;
         Theme.Scale();
+        Motion.Still = args.Contains("--still");
         foreach (var x in args) if (x.StartsWith("--scale=")) Theme.K = float.Parse(x.Substring(8), System.Globalization.CultureInfo.InvariantCulture);
         if (!demo && !new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator)) {
             try { Process.Start(new ProcessStartInfo(Application.ExecutablePath) { UseShellExecute = true, Verb = "runas" }); }
@@ -462,7 +641,10 @@ partial class MainForm : Form {
         bool first; using (var one = new Mutex(true, "Global\\DriveBosher", out first)) {
             if (!first) { Msg.Info(null, "Drive Bosher is already open.", "Already running"); return; }
             var main = new MainForm(demo);
-            foreach (var x in args) if (x.StartsWith("--select=")) { var n = int.Parse(x.Substring(9)); main.Shown += delegate { main.BeginInvoke((Action)delegate { main.Pick((DriveCard)main.cards.Controls[n]); }); }; }
+            foreach (var x in args) if (x.StartsWith("--select=")) { var n = int.Parse(x.Substring(9)); main.Shown += delegate { main.BeginInvoke((Action)delegate { main.Pick(main.cards.Controls.OfType<DriveCard>().ElementAt(n)); }); }; }
+            if (args.Contains("--demo-toast")) main.Shown += delegate { main.BeginInvoke((Action)delegate {
+                main.Pick((DriveCard)main.cards.Controls[2]);
+                main.Detail_.Note.Pop("Erase finished", "Every sector zeroed and read back", Theme.Green, "check"); }); };
             if (args.Contains("--demo-listing")) main.Shown += delegate { main.BeginInvoke((Action)delegate { var w = main.ListingWindow(((DriveCard)main.cards.Controls[2]).Rec); w.StartPosition = FormStartPosition.Manual; w.Location = new Point(0, 0); w.Show(); }); };
             if (args.Contains("--demo-health")) main.Shown += delegate { main.BeginInvoke((Action)delegate { var w = main.HealthWindow((DriveCard)main.cards.Controls[0]); w.StartPosition = FormStartPosition.Manual; w.Location = new Point(0, 0); w.Show(); }); };
             if (args.Contains("--demo-confirm") || args.Contains("--demo-welcome")) main.Shown += delegate { main.BeginInvoke((Action)delegate {

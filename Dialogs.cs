@@ -13,6 +13,8 @@ partial class MainForm {
         else if (d.Partitions > 0) warn.Add("It has partitions, so it may hold data.");
         if (d.Bus != 7) warn.Add("Not a USB drive. Make sure it is not one of this PC's own disks.");
         if (c.Rec.Rpm == 0 || d.Bus == 17) warn.Add("Looks like an SSD. Overwriting cannot guarantee a full erase.");
+        var hidden = HiddenArea(c);
+        if (hidden != null) warn.Add("The drive reports a " + hidden + ". Sectors hidden from Windows will not be erased.");
         int w = warn.Count * 44;
         var f = new Sheet("Confirm full erase", 520, 396 + w);
         f.Heading("Erase this drive?", "Everything on it is destroyed. This cannot be undone.", Theme.Red, "erase");

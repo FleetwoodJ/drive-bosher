@@ -47,6 +47,7 @@ public class Record {
     public string TestType = "", TestResult = "Not run", TestDate = "";
     public string EraseResult = "Not run", EraseDate = "", EraseTime = "";
     public bool? Healthy;
+    public long Verified; // bytes confirmed to read back as zeros
     public long? HoursFirst, Hours, Cycles, Temp, Reallocated, Pending, Uncorrectable;
 
     // USB docks can report their own serial for every drive, so the drive's SMART serial is checked too
@@ -69,6 +70,18 @@ public class Record {
 public static class Text_ {
     public static string Mask(string serial) { return serial.Length < 4 ? "****" : "****" + serial.Substring(serial.Length - 4); }
     public static string V(long? n) { return n == null ? "-" : n.Value.ToString("N0"); }
+
+    public static string Big(long b) {
+        return b >= 1000L * 1000 * 1000 * 1000 ? (b / 1e12).ToString("0.00") + " TB"
+            : b >= 1000L * 1000 * 1000 ? (b / 1e9).ToString("0.0") + " GB" : (b / 1e6).ToString("0") + " MB";
+    }
+    public static string Span(TimeSpan t) {
+        return t.TotalDays >= 1 ? (int)t.TotalDays + " d " + t.Hours + " h" : t.TotalHours >= 1 ? (int)t.TotalHours + " h " + t.Minutes + " m" : Math.Max(1, (int)t.TotalMinutes) + " m";
+    }
+    public static string Finish(DateTime when) {
+        var days = (when.Date - DateTime.Now.Date).TotalDays;
+        return "finishes about " + when.ToString("HH:mm") + (days < 1 ? "" : days < 2 ? " tomorrow" : when.ToString(" on d MMM"));
+    }
 
     // Hard drives are normally rated to 60-70 C; warn well before that
     public static int TempLevel(long? c) { return c >= 60 ? 2 : c >= 50 ? 1 : 0; }
