@@ -588,3 +588,43 @@ class Prefs {
         } catch { }
     }
 }
+
+// A row of choices where exactly one is picked
+class Segment : Control {
+    public string[] Titles = new string[0], Notes = new string[0];
+    public int Index;
+    public event EventHandler Picked;
+    int over = -1;
+    public Segment() {
+        SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.Selectable, true);
+        Cursor = Cursors.Hand; TabStop = true;
+    }
+    int At(int x) { return Titles.Length == 0 ? -1 : Math.Max(0, Math.Min(Titles.Length - 1, x * Titles.Length / Math.Max(1, Width))); }
+    protected override void OnMouseMove(MouseEventArgs e) { var n = At(e.X); if (n != over) { over = n; Invalidate(); } base.OnMouseMove(e); }
+    protected override void OnMouseLeave(EventArgs e) { over = -1; Invalidate(); base.OnMouseLeave(e); }
+    protected override void OnMouseDown(MouseEventArgs e) { Focus(); Index = At(e.X); Invalidate(); if (Picked != null) Picked(this, EventArgs.Empty); base.OnMouseDown(e); }
+    protected override bool IsInputKey(Keys k) { return k == Keys.Left || k == Keys.Right || base.IsInputKey(k); }
+    protected override void OnKeyDown(KeyEventArgs e) {
+        if (e.KeyCode == Keys.Left || e.KeyCode == Keys.Right) {
+            Index = Math.Max(0, Math.Min(Titles.Length - 1, Index + (e.KeyCode == Keys.Right ? 1 : -1)));
+            Invalidate(); if (Picked != null) Picked(this, EventArgs.Empty);
+        }
+        base.OnKeyDown(e);
+    }
+    protected override void OnPaint(PaintEventArgs e) {
+        var g = e.Graphics; g.Clear(Parent == null ? Theme.Surface : Parent.BackColor);
+        Theme.Box(g, new RectangleF(.5f, .5f, Width - 1.5f, Height - 1.5f), 11, Theme.Raised, Theme.Line);
+        int each = Width / Math.Max(1, Titles.Length);
+        for (int i = 0; i < Titles.Length; i++) {
+            var box = new Rectangle(i * each + Theme.U(4), Theme.U(4), each - Theme.U(8), Height - Theme.U(8));
+            bool on = i == Index;
+            if (on) Theme.Box(g, box, 9, Theme.Tint(Theme.Accent, Theme.Raised, .2), Theme.Accent);
+            else if (i == over) Theme.Box(g, box, 9, Theme.Tint(Theme.Fg, Theme.Raised, .05));
+            Theme.Text(g, Titles[i], 12.5f, true, on ? Theme.Accent : Theme.Fg,
+                new Rectangle(box.X, box.Y + Theme.U(7), box.Width, Theme.U(18)), TextFormatFlags.HorizontalCenter);
+            if (i < Notes.Length) Theme.Text(g, Notes[i], 11, false, Theme.Dim,
+                new Rectangle(box.X + Theme.U(4), box.Y + Theme.U(25), box.Width - Theme.U(8), Theme.U(16)), TextFormatFlags.HorizontalCenter);
+        }
+        if (Focused && ShowFocusCues) using (var pen = new Pen(Theme.Dim) { DashStyle = System.Drawing.Drawing2D.DashStyle.Dot }) g.DrawRectangle(pen, 2, 2, Width - 5, Height - 5);
+    }
+}

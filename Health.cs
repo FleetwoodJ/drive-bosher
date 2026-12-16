@@ -67,14 +67,14 @@ public class Health {
         f.Heading(title, "Drive health, read from SMART", c, Status == "Good" ? "check" : Status == "Unknown" ? "drive" : "warn");
         Action<string, string, int, Color> tile = (k, v, x, col) => f.Controls.Add(new Plate(x, 90, 207, 68, Theme.Surface, (g, p) => {
             Theme.Box(g, new RectangleF(.5f, .5f, p.Width - 1.5f, p.Height - 1.5f), 12, Theme.Raised, Theme.Line);
-            Theme.Text(g, k, 12, false, Theme.Dim, new Rectangle(Theme.U(12), Theme.U(10), p.Width - Theme.U(16), Theme.U(18)));
+            Theme.Text(g, Theme.Spaced(k.ToUpper()), 10.5f, true, Theme.Dim, new Rectangle(Theme.U(12), Theme.U(11), p.Width - Theme.U(16), Theme.U(18)));
             Theme.Text(g, v, 21, true, col, new Rectangle(Theme.U(10), Theme.U(32), p.Width - Theme.U(14), Theme.U(30)));
         }));
         tile("Overall health", Status, 24, c); tile("Temperature", Temp, 239, Theme.Fg);
         tile("Power on hours", Hours, 454, Theme.Fg); tile("Power on count", Cycles, 669, Theme.Fg);
         var masked = Text_.Mask(Serial);
         Func<string, string, int, int, Label> field = (k, v, x, y) => {
-            f.Say(k, x, y, 120, 20, Theme.Dim);
+            f.Say(k.ToUpper(), x, y, 120, 20, Theme.Dim, 11);
             return f.Say(v, x + 124, y, 300, 20);
         };
         field("Firmware", Firmware, 24, 172); var serial = field("Serial number", masked, 24, 198);
@@ -85,7 +85,7 @@ public class Health {
         show.CheckedChanged += delegate { serial.Text = show.Checked ? Serial : masked; };
         f.Controls.Add(show);
 
-        string[] cols = { "Status", "ID", "Attribute", "Current", "Worst", "Threshold", "Raw value" };
+        string[] cols = { "STATUS", "ID", "ATTRIBUTE", "CURRENT", "WORST", "THRESHOLD", "RAW VALUE" };
         int[] at = { 16, 86, 136, 440, 526, 606, 700 };
         var rows = Attributes;
         var list = new ScrollList { RowHeight = Theme.U(25), Pad = Theme.U(4), BackColor = Theme.Surface };

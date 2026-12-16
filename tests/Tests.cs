@@ -74,27 +74,36 @@ static class Tests {
         const int size = (9 << 20) + 512; // deliberately not a whole number of 4 MiB chunks
         var image = "/tmp/db-disk.img"; var junk = new byte[size]; new Random(1).NextBytes(junk); File.WriteAllBytes(image, junk);
         Environment.SetEnvironmentVariable("DB_IMAGE", image);
-        Check(Throws<Exception>(() => Raw.Pass(1, size, false, () => false, (a, b) => { })), "read-back rejects a disk with data on it");
-        Check(Throws<Exception>(() => Raw.Pass(1, 2000L << 30, true, () => false, (a, b) => { })) && File.ReadAllBytes(image).SequenceEqual(junk), "wrong size: refused, nothing written");
-        Check(Throws<OperationCanceledException>(() => Raw.Pass(1, size, true, () => true, (a, b) => { })), "Stop cancels the pass");
-        long last = 0; Raw.Pass(1, size, true, () => false, (done, all) => last = done);
+        Check(Throws<Exception>(() => Raw.Pass(1, size, Raw.Verify, () => false, (a, b) => { })), "read-back rejects a disk with data on it");
+        Check(Throws<Exception>(() => Raw.Pass(1, 2000L << 30, Raw.Zeros, () => false, (a, b) => { })) && File.ReadAllBytes(image).SequenceEqual(junk), "wrong size: refused, nothing written");
+        Check(Throws<OperationCanceledException>(() => Raw.Pass(1, size, Raw.Zeros, () => true, (a, b) => { })), "Stop cancels the pass");
+        long last = 0; Raw.Pass(1, size, Raw.Zeros, () => false, (done, all) => last = done);
         var after = File.ReadAllBytes(image);
         Check(last == size && after.Length == size && after.All(x => x == 0), "every byte is zero, including the final part chunk");
-        Raw.Pass(1, size, false, () => false, (a, b) => { }); Check(true, "read-back passes on the erased disk");
+        Raw.Pass(1, size, Raw.Verify, () => false, (a, b) => { }); Check(true, "read-back passes on the erased disk");
         using (var f = File.OpenWrite(image)) { f.Position = size - 1; f.WriteByte(1); }
-        Check(Throws<Exception>(() => Raw.Pass(1, size, false, () => false, (a, b) => { })), "one stray byte in the last sector is caught");
+        Check(Throws<Exception>(() => Raw.Pass(1, size, Raw.Verify, () => false, (a, b) => { })), "one stray byte in the last sector is caught");
 
         // A length that is not a whole number of 8-byte words, to prove the last few bytes are covered
         const int odd = (4 << 20) + 5;
         var ragged = new byte[odd]; new Random(2).NextBytes(ragged); File.WriteAllBytes(image, ragged);
-        Check(Raw.Pass(1, odd, true, () => false, (a, b) => { }) == odd, "the pass reports the whole device length");
+        Check(Raw.Pass(1, odd, Raw.Zeros, () => false, (a, b) => { }) == odd, "the pass reports the whole device length");
         Check(File.ReadAllBytes(image).All(x => x == 0), "an odd-sized device is zeroed to the last byte");
-        Raw.Pass(1, odd, false, () => false, (a, b) => { });
+        Raw.Pass(1, odd, Raw.Verify, () => false, (a, b) => { });
         for (int at = odd - 5; at < odd; at++) {
             var spoilt = new byte[odd]; spoilt[at] = 0x5A; File.WriteAllBytes(image, spoilt);
-            if (!Throws<Exception>(() => Raw.Pass(1, odd, false, () => false, (a, b) => { }))) { Check(false, "stray byte at " + at + " is caught"); break; }
+            if (!Throws<Exception>(() => Raw.Pass(1, odd, Raw.Verify, () => false, (a, b) => { }))) { Check(false, "stray byte at " + at + " is caught"); break; }
             if (at == odd - 1) Check(true, "a stray byte anywhere in the ragged tail is caught");
         }
+        // Three-pass: random data first, zeros last, and the read-back only accepts zeros
+        var three = new byte[odd]; File.WriteAllBytes(image, three);
+        Raw.Pass(1, odd, Raw.Random, () => false, (a, b) => { });
+        var messy = File.ReadAllBytes(image);
+        Check(messy.Length == odd && messy.Count(x => x != 0) > odd / 3, "a random pass really does write random data");
+        Check(Throws<Exception>(() => Raw.Pass(1, odd, Raw.Verify, () => false, (a, b) => { })), "random data does not pass the read-back");
+        Raw.Pass(1, odd, Raw.Zeros, () => false, (a, b) => { });
+        Raw.Pass(1, odd, Raw.Verify, () => false, (a, b) => { });
+        Check(File.ReadAllBytes(image).All(x => x == 0), "the last pass leaves the drive zeroed");
         File.Delete(image);
 
         Console.WriteLine((total - failed) + " of " + total + " passed");

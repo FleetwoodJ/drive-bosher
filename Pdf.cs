@@ -77,11 +77,12 @@ public static class Pdf {
         p.Text(Page.M + 43, Page.H - 55, "Drive erasure report", 9, false, "0.62 0.67 0.74");
         p.Right(Page.W - Page.M, Page.H - 40, right, 9, false, "0.62 0.67 0.74");
     }
-    static void Footer(Page p, int number, int of, double y) {
+    static void Footer(Page p, int number, int of, double y) { Footer(p, number, of, y, "One pass of zeros to every addressable sector, then a full read-back to confirm every byte is zero."); }
+    static void Footer(Page p, int number, int of, double y, string method) {
         y = Math.Max(112, Math.Min(y, Page.H - 300));
         p.Fill(Page.M, y - 4, Page.W - 2 * Page.M, 60, Paper);
         p.Text(Page.M + 14, y + 40, "METHOD", 7.5f, true, Grey);
-        p.Text(Page.M + 14, y + 26, "One pass of zeros to every addressable sector, then a full read-back to confirm every byte is zero.", 8.5f, false, Ink);
+        p.Text(Page.M + 14, y + 26, method, 8.5f, false, Ink);
         p.Text(Page.M + 14, y + 12, "LIMITS", 7.5f, true, Grey);
         p.Text(Page.M + 14, y - 2, "Sectors the drive has retired cannot be reached this way, nor can an area hidden from Windows. Overwriting cannot sanitise an SSD.", 8.5f, false, Ink);
         p.Rule(Page.M, 92, Page.W - 2 * Page.M, Faint);
@@ -148,9 +149,10 @@ public static class Pdf {
         a = row(colL, a, "Power-on hours", Dash(Text_.V(r.Hours)), Ink);
 
         double b = section(colR, top, "ERASURE");
-        b = row(colR, b, "Method", "NIST SP 800-88 Clear", Ink);
-        b = row(colR, b, "Technique", "Single pass, zeros, every addressable sector", Ink);
-        b = row(colR, b, "Write passes", r.Erased ? "1" : "0", Ink);
+        bool three = r.Passes == 3;
+        b = row(colR, b, "Method", three ? "Three-pass overwrite" : "NIST SP 800-88 Clear", Ink);
+        b = row(colR, b, "Technique", three ? "Random, random, then zeros, every addressable sector" : "Single pass of zeros, every addressable sector", Ink);
+        b = row(colR, b, "Write passes", r.Erased ? (three ? "3" : "1") : "0", Ink);
         b = row(colR, b, "Verification", r.Erased ? "Total: every sector read back" : "Not done", r.Erased ? Green : Ink);
         b = row(colR, b, "Bytes confirmed zero", r.Verified > 0 ? r.Verified.ToString("N0") : "None", r.Verified > 0 ? Green : Ink);
         b = row(colR, b, "Started", r.EraseDate, Ink);
@@ -184,7 +186,9 @@ public static class Pdf {
         p.Text(Page.M + 262, y - 16, org == "" ? "" : org, 10, true, Ink);
         p.Rule(Page.M + 262, y - 22, 190, Ink);
         p.Text(Page.M + 262, y - 34, "Date  " + (r.EraseDate == "" ? "" : r.EraseDate), 7.5f, false, Grey);
-        Footer(p, number, of, y - 112);
+        Footer(p, number, of, y - 112, three
+            ? "Three write passes over every addressable sector (random, random, zeros), then a full read-back to confirm every byte is zero."
+            : "One pass of zeros to every addressable sector, then a full read-back to confirm every byte is zero.");
         return p;
     }
 

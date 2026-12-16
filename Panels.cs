@@ -11,7 +11,8 @@ class DriveCard : Control {
     public volatile bool Busy, Stop;
     public readonly bool Archived;
     public string Stage = "", Note = "", Rate = "", Left_ = "", Finish = "", Amount = "";
-    public int Pct, Step = -1; // step: 0 prepare, 1 write zeros, 2 read back
+    public int Pct, Step = -1; // which of Stages is running
+    public string[] Stages = { "Prepare", "Write zeros", "Read back" };
     readonly Tween hover, mark, bar;
     bool selected;
     public int Indent { set { Margin = new Padding(Theme.U(14) + value, 0, 0, Theme.U(6)); Width = Theme.U(252) - value; } }
@@ -94,7 +95,7 @@ class DriveCard : Control {
         Theme.Text(g, (Archived ? "Not connected" : "Disk " + Disk.Number) + "   " + Text_.Mask(Rec.Serial), 11.5f, false, Theme.Dim, new Rectangle(x, U(33), w, U(17)));
         g.SmoothingMode = SmoothingMode.AntiAlias;
         using (var b = new SolidBrush(Colour)) g.FillEllipse(b, x + U(2), U(58), U(7), U(7));
-        Theme.Text(g, Archived && Stage == "ARCHIVED" ? "Archived" : StageText + (Busy ? "   " + Pct + "%" : ""), 11.5f, true, Colour, new Rectangle(x + U(13), U(53), w - U(13), U(17)));
+        Theme.Text(g, (Archived && Stage == "ARCHIVED" ? "Archived" : StageText).ToUpper() + (Busy ? "   " + Pct + "%" : ""), 10.5f, true, Colour, new Rectangle(x + U(13), U(53), w - U(13), U(17)));
         if (Busy) {
             Theme.Box(g, new RectangleF(x, U(74), w - U(4), U(4)), 2, Theme.Line);
             if (bar.Value > .003) Theme.Box(g, new RectangleF(x, U(74), Math.Max(U(4), (float)((w - U(4)) * bar.Value)), U(4)), 2, Colour);
@@ -238,7 +239,7 @@ class Detail : Panel {
 
         int x = hero.X + U(226), w = hero.Right - U(22) - x, y = hero.Y + U(28);
         var head = c.Busy ? (c.Stage == "VERIFYING" ? "Reading back" : c.StageText) : c.Stage == "PASSED" ? "Passed" : c.Stage == "FAILED" ? "Failed" : c.Archived ? "Archived" : "Ready";
-        Theme.Text(g, head, 27, true, c.Stage == "READY" ? Theme.Fg : c.Colour, new Rectangle(x - U(2), y, w, U(36))); y += U(38);
+        Theme.Text(g, head.ToUpper(), 27, true, c.Stage == "READY" ? Theme.Fg : c.Colour, new Rectangle(x - U(2), y, w, U(36))); y += U(38);
         if (c.Busy && c.Rate != "") {
             Theme.Text(g, c.Rate + "   ·   " + c.Amount + "   ·   " + c.Left_, 13, false, Theme.Fg, new Rectangle(x, y, w, U(20))); y += U(21);
             Theme.Text(g, c.Finish, 12, false, Theme.Dim, new Rectangle(x, y, w, U(18)));
@@ -246,12 +247,12 @@ class Detail : Panel {
             Theme.Text(g, c.Note, 13, false, Theme.Dim, new Rectangle(x, y, w, U(20))); y += U(22);
             Theme.Text(g, Facts(c), 12, false, Theme.Dim, new Rectangle(x, y, w, U(18)));
         }
-        if (c.Step >= 0) Steps(g, x, hero.Y + U(112), Math.Min(w, U(336)), c.Step);
+        if (c.Step >= 0) Steps(g, x, hero.Y + U(112), Math.Min(w, U(96) * c.Stages.Length), c.Step, c.Stages);
         if (!c.Busy && c.Rec.Erased) {
             int level = Safety.Of(c.Rec), sy = hero.Bottom - U(56) - U(52);
             var mood = level == Safety.Clean ? Theme.Green : level == Safety.Risk ? Theme.Red : Theme.Amber;
             Icons.Draw(g, level == Safety.Clean ? "shield" : "warn", new RectangleF(x, sy, U(17), U(17)), mood);
-            Theme.Text(g, Safety.Head(c.Rec), 14, true, mood, new Rectangle(x + U(24), sy - U(3), w - U(24), U(21)));
+            Theme.Text(g, Safety.Head(c.Rec).ToUpper(), 14, true, mood, new Rectangle(x + U(24), sy - U(3), w - U(24), U(21)));
             Theme.Text(g, Safety.Why(c.Rec), 11.5f, false, Theme.Dim, new Rectangle(x + U(24), sy + U(19), w - U(24), U(34)), TextFormatFlags.WordBreak);
         } else {
             int wy = hero.Bottom - U(56) - U(32);
@@ -272,13 +273,12 @@ class Detail : Panel {
         return string.Join("   ·   ", bits.ToArray());
     }
 
-    static void Steps(Graphics g, int x, int y, int w, int step) {
+    static void Steps(Graphics g, int x, int y, int w, int step, string[] names) {
         var U = (Func<float, int>)Theme.U;
-        string[] names = { "Prepare", "Write zeros", "Read back" };
-        int dot = U(17), span = (w - dot) / 2;
-        for (int i = 0; i < 3; i++) {
+        int dot = U(17), span = (w - dot) / Math.Max(1, names.Length - 1);
+        for (int i = 0; i < names.Length; i++) {
             int cx = x + dot / 2 + i * span, cy = y + dot / 2;
-            if (i < 2) {
+            if (i < names.Length - 1) {
                 var done = i < step;
                 using (var pen = new Pen(done ? Theme.Green : Theme.Line, U(2))) g.DrawLine(pen, cx + dot / 2 + U(3), cy, cx + span - dot / 2 - U(3), cy);
             }
@@ -298,7 +298,7 @@ class Detail : Panel {
         Theme.Card(g, r, 14);
         if (alert) Theme.Box(g, new RectangleF(x + .5f, y + .5f, w - 1.5f, U(100) - 1.5f), 14, Color.FromArgb(22, colour), colour);
         Icons.Draw(g, icon, new RectangleF(x + U(17), y + U(18), U(16), U(16)), alert ? colour : Theme.Dim, 1.8f);
-        Theme.Text(g, label, 11.5f, false, alert ? colour : Theme.Dim, new Rectangle(x + U(39), y + U(17), w - U(46), U(18)));
+        Theme.Text(g, Theme.Spaced(label.ToUpper()), 10.5f, true, alert ? colour : Theme.Dim, new Rectangle(x + U(39), y + U(18), w - U(46), U(18)));
         Theme.Text(g, value, 28, true, colour, new Rectangle(x + U(14), y + U(46), w - U(22), U(40)));
     }
 
@@ -309,7 +309,7 @@ class Detail : Panel {
         Theme.Box(g, new RectangleF(x + U(17), y + U(22), U(44), U(44)), 13, Theme.Tint(colour, Theme.Surface, .14));
         Icons.Draw(g, icon, new RectangleF(x + U(28), y + U(33), U(22), U(22)), colour);
         int tx = x + U(76);
-        Theme.Text(g, label, 11.5f, false, Theme.Dim, new Rectangle(tx, y + U(14), w - U(88), U(18)));
+        Theme.Text(g, Theme.Spaced(label.ToUpper()), 10.5f, true, Theme.Dim, new Rectangle(tx, y + U(15), w - U(88), U(18)));
         Theme.Text(g, value, 17, true, outcome == "Not run" ? Theme.Fg : colour, new Rectangle(tx - U(1), y + U(33), w - U(88), U(25)));
         Theme.Text(g, when.Trim() == "" ? "No date yet" : when, 11.5f, false, Theme.Dim, new Rectangle(tx, y + U(61), w - U(88), U(18)));
     }

@@ -29,8 +29,21 @@ static class Raw {
     [DllImport("kernel32.dll")] static extern bool VirtualFree(IntPtr a, UIntPtr size, uint type);
     const int Chunk = 4 << 20;
 
+    static ulong noise = (ulong)DateTime.Now.Ticks | 1;
+    // xorshift: fast enough to keep ahead of the drive, which is all random data has to be here
+    static void Scramble(byte[] b, int len) {
+        ulong s = noise;
+        for (int i = 0; i + 8 <= len; i += 8) {
+            s ^= s << 13; s ^= s >> 7; s ^= s << 17;
+            b[i] = (byte)s; b[i + 1] = (byte)(s >> 8); b[i + 2] = (byte)(s >> 16); b[i + 3] = (byte)(s >> 24);
+            b[i + 4] = (byte)(s >> 32); b[i + 5] = (byte)(s >> 40); b[i + 6] = (byte)(s >> 48); b[i + 7] = (byte)(s >> 56);
+        }
+        noise = s;
+    }
+    public const int Verify = 0, Zeros = 1, Random = 2;
     // Returns the number of bytes written or checked, which is the whole device
-    public static long Pass(int disk, long expected, bool write, Func<bool> stop, Action<long, long> progress) {
+    public static long Pass(int disk, long expected, int mode, Func<bool> stop, Action<long, long> progress) {
+        bool write = mode != Verify;
         // NO_BUFFERING so the verify pass reads the platters, not the Windows cache
         using (var h = CreateFile(@"\\.\PhysicalDrive" + disk, write ? 0xC0000000u : 0x80000000u, 3, IntPtr.Zero, 3, 0xA0000000u, IntPtr.Zero)) {
             if (h.IsInvalid) throw new Win32Exception(Marshal.GetLastWin32Error());
@@ -43,6 +56,7 @@ static class Raw {
             try {
                 var copy = new byte[Chunk];
                 for (long pos = 0; pos < length; ) {
+                    if (mode == Random) { Scramble(copy, Chunk); Marshal.Copy(copy, 0, buf, Chunk); }
                     if (stop()) throw new OperationCanceledException();
                     int want = (int)Math.Min(Chunk, length - pos), done;
                     bool ok = write ? WriteFile(h, buf, want, out done, IntPtr.Zero) : ReadFile(h, buf, want, out done, IntPtr.Zero);
@@ -404,7 +418,7 @@ partial class MainForm : Form {
         sub.Text = "Demo data\nnothing here is a real drive";
         var live = new List<DriveCard>();
         var d = new Disk { Number = 1, Model = "ST10000NE0008-2PL103", Serial = "DEMO0001", Size = 10000000000000L, Bus = 7 };
-        var r = new Record { Key = "demo1", Model = d.Model, Serial = d.Serial, Tb = d.Tb, Size = d.Size, Hours = 171, Temp = 52, Cycles = 7, Reallocated = 0, Pending = 0, Healthy = true, Rpm = 7200, FormFactor = "3.5 inches" };
+        var r = new Record { Key = "demo1", Model = d.Model, Serial = d.Serial, Tb = d.Tb, Size = d.Size, Link = "USB", Hours = 171, Temp = 52, Cycles = 7, Reallocated = 0, Pending = 0, Healthy = true, Rpm = 7200, FormFactor = "3.5 inches" };
         var card = new DriveCard(this, d, r); live.Add(card);
         card.Busy = true; card.Set("ERASING", "", 62);
         card.Progress("190 MB/s", "about 5 h 40 m left in this pass", Text_.Finish(DateTime.Now.AddHours(5.67)), "6.20 TB of 10.00 TB", 1);
@@ -433,6 +447,7 @@ partial class MainForm : Form {
                 Healthy = (string)rows[i, 6] != "Failed", TestType = "Full", TestResult = (string)rows[i, 6], TestDate = when.AddHours(9).ToString("d MMM yyyy HH:mm"),
                 EraseResult = (string)rows[i, 7], Rpm = 7200, FormFactor = "3.5 inches", Cycles = 14 + i };
             if (r.Erased) { r.EraseDate = when.AddHours(12).ToString("d MMM yyyy HH:mm"); r.EraseTime = "15h 0" + i + "m"; r.Verified = (long)rows[i, 1] + 138625024L; }
+            r.Link = "SATA"; r.Country = i == 0 ? "Thailand" : "";
             var disk = new Disk { Number = -1, Model = r.Model, Serial = r.Serial, Size = r.Size };
             old.Add(new DriveCard(this, disk, r, true) { Tag = r.Erased ? (object)when : null });
         }
@@ -573,7 +588,7 @@ partial class MainForm : Form {
         Job(c, "VERIFYING", delegate {
             Recheck(c.Disk);
             var began = DateTime.Now; var shown = DateTime.MinValue;
-            long covered = Raw.Pass(c.Disk.Number, c.Disk.Size, false, () => c.Stop, (done, total) => {
+            long covered = Raw.Pass(c.Disk.Number, c.Disk.Size, Raw.Verify, () => c.Stop, (done, total) => {
                 if ((DateTime.Now - shown).TotalMilliseconds < 700 && done != total) return;
                 shown = DateTime.Now;
                 double secs = Math.Max(1, (shown - began).TotalSeconds), rate = done / secs;
@@ -588,7 +603,11 @@ partial class MainForm : Form {
     }
 
     public void Erase(DriveCard c) {
-        if (c == null || (!demo && !Confirm(c))) return;
+        if (c == null) return;
+        int passes = demo ? 1 : Choose(c);
+        if (passes == 0) return;
+        c.Stages = passes == 1 ? new[] { "Prepare", "Write zeros", "Read back" }
+            : new[] { "Prepare", "Pass 1 random", "Pass 2 random", "Pass 3 zeros", "Read back" };
         Job(c, "ERASING", delegate {
             c.Progress("", "", "", "", 0);
             Recheck(c.Disk);
@@ -597,7 +616,7 @@ partial class MainForm : Form {
             c.Rec.Hidden = hidden ?? "";
             if (hidden != null) Log(c, "WARNING: the drive reports a " + hidden + ", so some sectors may be hidden from Windows and will not be erased");
             var start = DateTime.Now;
-            c.Rec.EraseResult = "Failed"; c.Rec.EraseDate = start.ToString("d MMM yyyy HH:mm"); c.Rec.EraseTime = ""; Save(c.Rec);
+            c.Rec.EraseResult = "Failed"; c.Rec.EraseDate = start.ToString("d MMM yyyy HH:mm"); c.Rec.EraseTime = ""; c.Rec.Passes = passes; Save(c.Rec);
             // Remove partitions first: Windows blocks raw writes inside mounted volumes
             Recheck(c.Disk);
             c.Set("ERASING", "Removing the partitions.", 0);
@@ -605,11 +624,15 @@ partial class MainForm : Form {
             Thread.Sleep(3000); Recheck(c.Disk);
             var after = Query().Find(k => k.Number == c.Disk.Number);
             if (after == null || after.Partitions != 0) throw new Exception("Could not remove the partitions: " + o);
-            foreach (bool write in new[] { true, false }) {
+            for (int turn = 0; turn <= passes; turn++) {
+                bool write = turn < passes;
+                int mode = !write ? Raw.Verify : turn == passes - 1 ? Raw.Zeros : Raw.Random;
                 var began = DateTime.Now; var shown = DateTime.MinValue; var checkedTemp = DateTime.MinValue;
-                string what = write ? "Writing zeros" : "Reading back"; Log(c, what);
+                string what = !write ? "Reading back" : mode == Raw.Zeros ? "Writing zeros" + (passes > 1 ? " (pass " + (turn + 1) + " of " + passes + ")" : "")
+                    : "Writing random data (pass " + (turn + 1) + " of " + passes + ")";
+                Log(c, what);
                 Recheck(c.Disk); // disk numbers can move if something is unplugged
-                long covered = Raw.Pass(c.Disk.Number, c.Disk.Size, write, () => c.Stop, (done, total) => {
+                long covered = Raw.Pass(c.Disk.Number, c.Disk.Size, mode, () => c.Stop, (done, total) => {
                     if ((DateTime.Now - shown).TotalMilliseconds < 700 && done != total) return;
                     shown = DateTime.Now;
                     if ((shown - checkedTemp).TotalSeconds >= 60) { checkedTemp = shown; CheckTemperature(c); }
@@ -617,12 +640,12 @@ partial class MainForm : Form {
                     var left = TimeSpan.FromSeconds((total - done) / Math.Max(1, rate));
                     c.Set(write ? "ERASING" : "VERIFYING", "", (int)(done * 100 / total));
                     c.Progress((rate / 1e6).ToString("0") + " MB/s", "about " + Text_.Span(left) + " left in this pass",
-                        Text_.Finish(DateTime.Now.Add(left)), Text_.Big(done) + " of " + Text_.Big(total), write ? 1 : 2);
+                        Text_.Finish(DateTime.Now.Add(left)), Text_.Big(done) + " of " + Text_.Big(total), turn + 1);
                 });
                 if (!write) { c.Rec.Verified = covered; Log(c, "Read-back checked " + covered.ToString("N0") + " bytes (" + Text_.Big(covered) + "): every one a zero"); }
             }
             c.Rec.EraseResult = "Passed"; c.Rec.EraseTime = (DateTime.Now - start).ToString(@"d\d\ hh\h\ mm\m"); Save(c.Rec);
-            Log(c, "Erase passed: every addressable sector written with zeros and read back");
+            Log(c, "Erase passed: " + passes + " write pass(es) over every addressable sector, then read back as zeros");
             if (Smartctl() != null) try { ReadSmart(c); } catch (Exception ex) { Log(c, ex.Message); }
         }, true);
     }

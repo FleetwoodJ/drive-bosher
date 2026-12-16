@@ -3,10 +3,14 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
+using System.Linq;
+using System.Text;
+using System.Web.Script.Serialization;
 using System.Windows.Forms;
 
 partial class MainForm {
-    Sheet ConfirmWindow(DriveCard c, out Btn ok) {
+    Sheet ConfirmWindow(DriveCard c, out Btn ok) { Segment ignored; return ConfirmWindow(c, out ok, out ignored); }
+    Sheet ConfirmWindow(DriveCard c, out Btn ok, out Segment how) {
         var d = c.Disk; string word = "ERASE " + (d.Serial.Length > 4 ? d.Serial.Substring(d.Serial.Length - 4) : d.Serial);
         var warn = new List<string>();
         if (d.Letters.Trim() != "") warn.Add("It has drive letters (" + d.Letters.Trim() + "), so it probably holds files.");
@@ -16,7 +20,7 @@ partial class MainForm {
         var hidden = HiddenArea(c);
         if (hidden != null) warn.Add("The drive reports a " + hidden + ". Sectors hidden from Windows will not be erased.");
         int w = warn.Count * 44;
-        var f = new Sheet("Confirm full erase", 520, 396 + w);
+        var f = new Sheet("Confirm full erase", 520, 500 + w);
         f.Heading("Erase this drive?", "Everything on it is destroyed. This cannot be undone.", Theme.Red, "erase");
         f.Controls.Add(new Plate(24, 94, 472, 80, Theme.Surface, (g, p) => {
             Theme.Box(g, new RectangleF(.5f, .5f, p.Width - 1.5f, p.Height - 1.5f), 12, Theme.Raised, Theme.Line);
@@ -33,6 +37,18 @@ partial class MainForm {
             }));
             y += 44;
         }
+        f.Say(Theme.Spaced("ERASE METHOD"), 24, y + 2, 472, 18, Theme.Dim, 10.5f, true);
+        how = new Segment { Titles = new[] { "One pass of zeros", "Three passes" }, Notes = new[] { "NIST 800-88 Clear", "random, random, zeros" } };
+        how.SetBounds(Theme.U(24), Theme.U(y + 24), Theme.U(472), Theme.U(56));
+        f.Controls.Add(how);
+        var note = f.Say("", 24, y + 88, 472, 18, Theme.Dim, 11.5f);
+        var box = how;
+        EventHandler said = delegate {
+            note.Text = box.Index == 0 ? "The right method for a hard drive. Every sector is read back afterwards."
+                : "Three times slower and no safer. Only for a contract that asks for it.";
+        };
+        how.Picked += said; said(null, null);
+        y += 104;
         var backup = new Check("I have backed up anything I need from this drive") { Left = Theme.U(24), Top = Theme.U(y + 6) };
         f.Controls.Add(backup);
         f.Say("Type  " + word + "  to confirm", 24, y + 44, 472, 20, Theme.Dim);
@@ -45,7 +61,11 @@ partial class MainForm {
         f.Footer(no, erase); f.CancelButton = no; ok = erase;
         return f;
     }
-    bool Confirm(DriveCard c) { Btn ok; using (var f = ConfirmWindow(c, out ok)) return f.ShowDialog(this) == DialogResult.OK; }
+    // 0 means the user backed out
+    int Choose(DriveCard c) {
+        Btn ok; Segment how;
+        using (var f = ConfirmWindow(c, out ok, out how)) return f.ShowDialog(this) == DialogResult.OK ? (how.Index == 0 ? 1 : 3) : 0;
+    }
 
     static Plate Listed(string title, Color dot, string[] lines, int top) {
         return new Plate(24, top, 512, 46 + lines.Length * 23, Theme.Surface, (g, p) => {
@@ -82,26 +102,93 @@ partial class MainForm {
     }
 
     public Form ListingWindow(Record r) {
-        var f = new Sheet("eBay listing", 660, 722);
+        var f = new Sheet("eBay listing", 920, 840);
         f.Heading("eBay listing", "Built from this drive's readings. Edit anything before you copy it.", Theme.Accent, "tag");
-        var count = f.Say("Title", 24, 90, 612, 20, Theme.Dim);
-        var title = new Field(24, 112, 612, 38); title.Box.MaxLength = 80;
-        f.Say("Extras (included items, condition)", 24, 160, 612, 20, Theme.Dim);
-        var extras = new Field(24, 182, 612, 54, true); extras.Box.ScrollBars = ScrollBars.None;
-        f.Say("Description", 24, 246, 612, 20, Theme.Dim);
-        var desc = new Field(24, 268, 612, 302, true);
-        f.Say("Your price", 24, 580, 200, 20, Theme.Dim);
-        var price = new Field(24, 602, 150, 40);
-        foreach (var c in new Control[] { title, extras, desc, price }) f.Controls.Add(c);
-        title.Box.TextChanged += delegate { count.Text = "Title  (" + title.Box.Text.Length + " of 80)"; };
-        extras.Box.TextChanged += delegate { desc.Box.Text = Text_.Description(r, extras.Box.Text).Replace("\r\n", "\n").Replace("\n", Environment.NewLine); };
-        title.Box.Text = Text_.Title(r); extras.Box.Text = "Comes in an anti-static (ESD) bag. Drive only: no cables, screws or box.";
-        Action<string> copy = s => { try { if (s != "") Clipboard.SetText(s); } catch (Exception ex) { Msg.Info(f, "Could not copy: " + ex.Message); } };
-        f.Footer(new Btn("Copy price", Kind.Secondary, delegate { copy(price.Box.Text); }),
-            new Btn("Copy description", Kind.Secondary, delegate { copy(desc.Box.Text); }),
-            new Btn("Copy title", Kind.Primary, delegate { copy(title.Box.Text); }));
+        var count = f.Say(Theme.Spaced("TITLE") + "   (" + Text_.Title(r).Length + " of 80)", 26, 100, 400, 20, Theme.Dim, 11, true);
+        var title = new Field(26, 122, 868, 42); title.Box.MaxLength = 80;
+        f.Say(Theme.Spaced("EXTRAS") + "   (included items, condition)", 26, 176, 500, 20, Theme.Dim, 11, true);
+        var extras = new Field(26, 198, 868, 48);
+        f.Say(Theme.Spaced("DESCRIPTION"), 26, 262, 300, 20, Theme.Dim, 11, true);
+        var desc = new Field(26, 284, 430, 330, true);
+        f.Say(Theme.Spaced("ITEM SPECIFICS"), 478, 262, 300, 20, Theme.Dim, 11, true);
+        foreach (var c in new Control[] { title, extras, desc }) f.Controls.Add(c);
+
+        var rows = Text_.Specifics(r);
+        f.Controls.Add(new Plate(478, 284, 416, 330, Theme.Surface, (g, p) => {
+            Theme.Box(g, new RectangleF(.5f, .5f, p.Width - 1.5f, p.Height - 1.5f), 11, Theme.Raised, Theme.Line);
+            for (int i = 0; i < rows.Count; i++) {
+                int y = Theme.U(10 + i * 18);
+                Theme.Text(g, rows[i][0], 11.5f, false, Theme.Dim, new Rectangle(Theme.U(14), y, Theme.U(185), Theme.U(18)));
+                Theme.Text(g, rows[i][1] == "" ? "you fill this in" : rows[i][1], 11.5f, rows[i][1] != "",
+                    rows[i][1] == "" ? Theme.Amber : Theme.Fg, new Rectangle(Theme.U(200), y, Theme.U(202), Theme.U(18)));
+            }
+        }));
+        f.Controls.Add(new Plate(26, 630, 868, 54, Theme.Surface, (g, p) => {
+            Theme.Box(g, new RectangleF(.5f, .5f, p.Width - 1.5f, p.Height - 1.5f), 11, Theme.Tint(Theme.Accent, Theme.Surface, .07), Theme.Line);
+            Icons.Draw(g, "download", new RectangleF(Theme.U(16), Theme.U(18), Theme.U(18), Theme.U(18)), Theme.Accent);
+            Theme.Text(g, Theme.Spaced("POSTAGE"), 10.5f, true, Theme.Dim, new Rectangle(Theme.U(44), Theme.U(10), Theme.U(400), Theme.U(18)));
+            Theme.Text(g, Text_.Postage(r), 12.5f, true, Theme.Fg, new Rectangle(Theme.U(44), Theme.U(28), Theme.U(700), Theme.U(20)));
+        }));
+
+        f.Say(Theme.Spaced("YOUR PRICE"), 26, 696, 170, 20, Theme.Dim, 11, true);
+        var price = new Field(26, 718, 160, 42); price.Box.Text = r.Price;
+        f.Say(Theme.Spaced("COUNTRY OF MANUFACTURE"), 210, 696, 300, 20, Theme.Dim, 11, true);
+        var country = new Field(210, 718, 240, 42); country.Box.Text = r.Country == "" ? Seen(r) : r.Country; country.Box.MaxLength = 40;
+        f.Controls.Add(price); f.Controls.Add(country);
+        var seen = Before(r);
+        if (seen != "") f.Say(seen, 470, 730, 420, 20, Theme.Dim, 11.5f);
+
+        Action build = delegate {
+            r.Country = country.Box.Text.Trim();
+            rows = Text_.Specifics(r);
+            desc.Box.Text = Text_.Description(r, extras.Box.Text).Replace("\r\n", "\n").Replace("\n", Environment.NewLine);
+            f.Invalidate(true);
+        };
+        title.Box.TextChanged += delegate { count.Text = Theme.Spaced("TITLE") + "   (" + title.Box.Text.Length + " of 80)"; };
+        extras.Box.TextChanged += delegate { build(); };
+        country.Box.TextChanged += delegate { build(); };
+        title.Box.Text = Text_.Title(r);
+        extras.Box.Text = r.Extras == "" ? "Comes in an anti-static (ESD) bag. Drive only: no cables, screws or box." : r.Extras;
+
+        Action<string> copy = t => { try { if (t != "") Clipboard.SetText(t); } catch (Exception ex) { Msg.Info(f, "Could not copy: " + ex.Message); } };
+        Func<string> specifics = delegate {
+            var b = new StringBuilder();
+            foreach (var row in rows) if (row[1] != "") b.AppendLine(row[0] + ": " + row[1]);
+            return b.ToString();
+        };
+        f.Footer(new Btn("Copy price", Kind.Secondary, delegate { copy(price.Box.Text); }, "tag"),
+            new Btn("Copy specifics", Kind.Secondary, delegate { copy(specifics()); }, "list"),
+            new Btn("Copy description", Kind.Secondary, delegate { copy(desc.Box.Text); }, "file"),
+            new Btn("Copy title", Kind.Primary, delegate { copy(title.Box.Text); }, "check"));
+        f.FormClosed += delegate {
+            r.Price = price.Box.Text.Trim(); r.Country = country.Box.Text.Trim(); r.Extras = extras.Box.Text.Trim();
+            if (!demo) try { Save(r); } catch { }
+        };
         title.Box.Select(0, 0);
         return f;
+    }
+
+    // What this model's country was last time, so it only has to be typed once
+    string Seen(Record r) {
+        foreach (var old in Saved()) if (old.Model == r.Model && old.Country != "") return old.Country;
+        return "";
+    }
+    // What the last one of these was listed at
+    string Before(Record r) {
+        foreach (var old in Saved())
+            if (old.Key != r.Key && old.Price != "" && old.Tb == r.Tb && Text_.Name(old) == Text_.Name(r) && Text_.Name(r) != "")
+                return "You listed a " + Text_.Name(old) + " " + old.Tb + "TB at " + old.Price + (old.EraseDate == "" ? "" : " on " + old.EraseDate.Substring(0, Math.Min(6, old.EraseDate.Length)));
+        return "";
+    }
+    // Saved records, newest first
+    List<Record> Saved() {
+        var all = new List<Record>();
+        try {
+            foreach (var file in new DirectoryInfo(Path.Combine(root, "Results")).GetFiles("*.json").OrderByDescending(x => x.LastWriteTime).Take(400)) {
+                try { var old = new JavaScriptSerializer().Deserialize<Record>(File.ReadAllText(file.FullName)); if (old != null) all.Add(old); } catch { }
+            }
+        } catch { }
+        return all;
     }
 }
 
@@ -114,7 +201,7 @@ partial class MainForm {
         var hold = new Check("Stop Windows restarting while a job is running") { Left = Theme.U(26), Top = Theme.U(176), Checked = prefs.HoldRestart };
         var heat = new Check("Watch the temperature during an erase") { Left = Theme.U(26), Top = Theme.U(212), Checked = prefs.Heat };
         foreach (var c in new[] { sound, flash, hold, heat }) f.Controls.Add(c);
-        f.Say("Warm at", 50, 258, 70, 22, Theme.Dim);
+        f.Say("Warm at", 50, 259, 70, 22, Theme.Dim);
         var warm = new Field(112, 250, 66, 38); warm.Box.Text = prefs.Warm.ToString();
         f.Say("°C,   hot at", 188, 258, 90, 22, Theme.Dim);
         var hot = new Field(280, 250, 66, 38); hot.Box.Text = prefs.Hot.ToString();
@@ -123,9 +210,9 @@ partial class MainForm {
         EventHandler usable = delegate { warm.Enabled = hot.Enabled = heat.Checked; };
         heat.CheckedChanged += usable; usable(null, null);
         f.Say(Theme.Spaced("FOR THE CERTIFICATE"), 26, 312, 440, 20, Theme.Dim, 10.5f, true);
-        f.Say("Your name", 26, 342, 200, 20, Theme.Dim, 12);
+        f.Say(Theme.Spaced("YOUR NAME"), 26, 342, 240, 20, Theme.Dim, 11, true);
         var who = new Field(26, 364, 448, 40); who.Box.Text = prefs.Who; who.Box.MaxLength = 60;
-        f.Say("Organisation", 26, 414, 200, 20, Theme.Dim, 12);
+        f.Say(Theme.Spaced("ORGANISATION"), 26, 414, 240, 20, Theme.Dim, 11, true);
         var org = new Field(26, 436, 448, 40); org.Box.Text = prefs.Org; org.Box.MaxLength = 60;
         f.Controls.Add(who); f.Controls.Add(org);
         f.Say("Printed on the certificate, with a line to sign.", 26, 486, 450, 22, Theme.Dim, 12);
