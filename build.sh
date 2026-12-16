@@ -1,2 +1,2 @@
 #!/bin/sh
-mcs -target:winexe -optimize -out:DriveBosher.exe -r:System.Windows.Forms -r:System.Drawing -r:System.Management -r:System.Web.Extensions App.cs Core.cs
+mcs -target:winexe -optimize -out:DriveBosher.exe -r:System.Windows.Forms -r:System.Drawing -r:System.Management -r:System.Web.Extensions App.cs Core.cs Health.cs

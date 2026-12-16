@@ -82,7 +82,7 @@ class DriveCard : Panel {
         listing = Ui.Button("Write listing", delegate { App.Listing(this); });
         report = Ui.Button("Export report", delegate { App.Export(this); });
         row1.Controls.AddRange(new Control[] { quick, full, erase, stop });
-        row2.Controls.AddRange(new Control[] { listing, report, Ui.Button("View log", delegate { App.OpenLog(this); }) });
+        row2.Controls.AddRange(new Control[] { listing, report, Ui.Button("View log", delegate { App.OpenLog(this); }), Ui.Button("Health", delegate { App.ShowHealth(this); }) });
         Controls.Add(row1); Controls.Add(row2);
         Idle();
     }
@@ -329,6 +329,26 @@ class MainForm : Form {
         }, true);
     }
 
+    // Sample readings for demo mode only
+    static string DemoJson() {
+        var rows = new[] { "1,Raw_Read_Error_Rate,75,64,44,34991089", "3,Spin_Up_Time,93,93,0,0", "4,Start_Stop_Count,100,100,20,7", "5,Reallocated_Sector_Ct,100,100,10,0",
+            "7,Seek_Error_Rate,76,60,45,42551374", "9,Power_On_Hours,100,100,0,171", "10,Spin_Retry_Count,100,100,97,0", "12,Power_Cycle_Count,100,100,20,7",
+            "187,Reported_Uncorrect,100,100,0,0", "194,Temperature_Celsius,18,47,0,18", "197,Current_Pending_Sector,100,100,0,0", "198,Offline_Uncorrectable,100,100,0,0" };
+        var table = string.Join(",", rows.Select(x => x.Split(',')).Select(a => "{\"id\":" + a[0] + ",\"name\":\"" + a[1] + "\",\"value\":" + a[2] + ",\"worst\":" + a[3] + ",\"thresh\":" + a[4] + ",\"raw\":{\"value\":" + a[5] + "}}"));
+        return "{\"firmware_version\":\"DEMO\",\"serial_number\":\"DEMO0001\",\"ata_version\":{\"string\":\"ACS-3\"},\"interface_speed\":{\"current\":{\"string\":\"6.0 Gb/s\"},\"max\":{\"string\":\"6.0 Gb/s\"}},\"rotation_rate\":7200,\"power_cycle_count\":7,\"power_on_time\":{\"hours\":171},\"temperature\":{\"current\":18},\"smart_support\":{\"available\":true},\"smart_status\":{\"passed\":true},\"ata_sct_capabilities\":{},\"ata_smart_attributes\":{\"table\":[" + table + "]}}";
+    }
+
+    public Form HealthWindow(DriveCard c) {
+        var json = demo ? DemoJson() : SmartCall(c.Disk.Number, "-x -j");
+        string bus = c.Disk.Bus == 7 ? "USB (Serial ATA)" : c.Disk.Bus == 11 || demo ? "Serial ATA" : c.Disk.Bus == 17 ? "NVMe" : "Bus type " + c.Disk.Bus;
+        var name = (Text_.Name(c.Rec) == "" ? c.Disk.Model : Text_.Name(c.Rec)) + " " + c.Disk.Tb + "TB";
+        return Health.Parse(json).Window(name, bus, c.Disk.Letters);
+    }
+    public void ShowHealth(DriveCard c) {
+        try { using (var w = HealthWindow(c)) w.ShowDialog(this); }
+        catch (Exception ex) { MessageBox.Show(this, "Could not read health data: " + ex.Message, Text); }
+    }
+
     public void OpenLog(DriveCard c) {
         if (!demo && File.Exists(LogPath(c))) Process.Start("notepad.exe", "\"" + LogPath(c) + "\"");
         else MessageBox.Show(this, "There is no log for this drive yet.", Text);
@@ -390,6 +410,7 @@ class MainForm : Form {
             if (!first) { MessageBox.Show("Drive Bosher is already open.", "Drive Bosher"); return; }
             var main = new MainForm(demo);
             if (args.Contains("--demo-listing")) main.Shown += delegate { main.BeginInvoke((Action)delegate { var w = main.ListingWindow(((DriveCard)main.cards.Controls[2]).Rec); w.StartPosition = FormStartPosition.Manual; w.Location = new Point(0, 0); w.Show(); }); };
+            if (args.Contains("--demo-health")) main.Shown += delegate { main.BeginInvoke((Action)delegate { var w = main.HealthWindow((DriveCard)main.cards.Controls[0]); w.StartPosition = FormStartPosition.Manual; w.Location = new Point(0, 0); w.Show(); }); };
             Application.Run(main);
         }
     }
