@@ -457,7 +457,7 @@ class MainForm : Form {
         var count = label("Title", 12); var title = box(32, 24, false); title.MaxLength = 80;
         label("Extras (included items, condition)", 66); var extras = box(86, 46, true);
         label("Description", 144); var desc = box(164, 320, true);
-        label("Your price (check sold listings)", 496); var price = box(516, 24, false); price.Width = 140;
+        label("Your price", 496); var price = box(516, 24, false); price.Width = 140;
         title.TextChanged += delegate { count.Text = "Title  (" + title.Text.Length + " of 80)"; };
         extras.TextChanged += delegate { desc.Text = Text_.Description(r, extras.Text).Replace("\r\n", "\n").Replace("\n", Environment.NewLine); };
         title.Text = Text_.Title(r); extras.Text = "Comes in an anti-static (ESD) bag. Drive only: no cables, screws or box.";
