@@ -77,7 +77,7 @@ partial class MainForm : Form {
     readonly List<Entry> entries = new List<Entry>();
     class Entry { public string Time = "", Who = "", Text = ""; public Color Colour; }
     readonly Label sub = new Label();
-    Btn install, themeButton; Panel side, brand, tools; Detail detail; Label name;
+    Btn install, themeButton; Panel side, brand, tools; Scroller scroller; Detail detail; Label name;
     readonly ToolTip tip = new ToolTip();
     readonly string root; readonly bool demo; readonly object gate = new object();
     int running;
@@ -119,8 +119,11 @@ partial class MainForm : Form {
         showInstall = demo || Smartctl() == null; install.Visible = showInstall; stack();
         restack = stack;
 
-        cards.Dock = DockStyle.Fill; cards.AutoScroll = true; cards.FlowDirection = FlowDirection.TopDown; cards.WrapContents = false;
-        side.Controls.Add(cards); side.Controls.Add(tools); side.Controls.Add(brand);
+        cards.AutoScroll = false; cards.AutoSize = true; cards.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+        cards.FlowDirection = FlowDirection.TopDown; cards.WrapContents = false; cards.Padding = new Padding(0, 0, 0, U(10));
+        scroller = new Scroller { Dock = DockStyle.Fill };
+        scroller.Hold(cards, U(44));
+        side.Controls.Add(scroller); side.Controls.Add(tools); side.Controls.Add(brand);
 
         log.RowHeight = Theme.U(21); log.Pad = Theme.U(2); log.Stick = true;
         log.Count = delegate { return entries.Count; };
@@ -141,7 +144,6 @@ partial class MainForm : Form {
         edge.Name = "edge";
         Load += delegate { themeButton.Location = new Point(detail.Width - U(28) - themeButton.Width, U(26)); Restyle(); };
         Restyle();
-        cards.HandleCreated += delegate { Theme.ScrollBars(cards); };
         HandleCreated += delegate { Theme.TitleBar(this, Theme.Side); };
         FormClosing += delegate(object s, FormClosingEventArgs e) {
             if (running == 0) return;
@@ -155,12 +157,12 @@ partial class MainForm : Form {
 
     void Restyle() {
         BackColor = Theme.Bg; ForeColor = Theme.Fg;
-        side.BackColor = brand.BackColor = tools.BackColor = cards.BackColor = Theme.Side;
+        side.BackColor = brand.BackColor = tools.BackColor = cards.BackColor = scroller.BackColor = Theme.Side;
         Controls["edge"].BackColor = Theme.Line;
         detail.BackColor = Theme.Bg; log.BackColor = Theme.Surface;
         name.ForeColor = Theme.Fg; sub.ForeColor = Theme.Dim;
         themeButton.Icon = Theme.Dark ? "sun" : "moon";
-        if (IsHandleCreated) { Theme.TitleBar(this, Theme.Side); Theme.ScrollBars(cards); }
+        if (IsHandleCreated) Theme.TitleBar(this, Theme.Side);
         foreach (var row in entries) if (row.Colour != Theme.Red && row.Colour != Theme.Amber) row.Colour = Theme.Fg;
         Invalidate(true);
     }
@@ -270,7 +272,7 @@ partial class MainForm : Form {
             try {
                 var all = Query(); var free = all.Where(d => d.Why == "").ToList();
                 sub.Text = free.Count + " plugged in, " + (all.Count - free.Count) + " locked"
-                    + (Smartctl() == null ? "\nsmartctl not found, so SMART is unavailable" : "");
+                    + (Smartctl() == null ? "\nno smartmontools: erase works, SMART does not" : "");
                 foreach (var d in free) live.Add(new DriveCard(this, d, LoadRecord(d)));
             } catch (Exception ex) { sub.Text = "Could not list drives: " + ex.Message; }
         }
@@ -354,24 +356,31 @@ partial class MainForm : Form {
     }
 
     // Runs winget in a visible window, so any licence or source prompts are yours to answer
+    const string SmartSite = "https://builds.smartmontools.org/";
+    static string Winget { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Microsoft\WindowsApps\winget.exe"); } }
+    // Opened through explorer, so the browser runs as the signed-in user and not as administrator
+    void OpenLink(string url) {
+        try { Process.Start(Explorer, url); } catch (Exception ex) { Msg.Info(this, "Could not open the browser: " + ex.Message + "\n\n" + url); }
+    }
     void InstallSmartctl() {
         if (demo) { Msg.Info(this, "Demo mode: nothing is installed."); return; }
-        if (!Msg.Ask(this, "This uses Windows Package Manager (winget) and needs internet access.", "Install smartmontools?")) return;
-        var winget = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Microsoft\WindowsApps\winget.exe");
         // This app runs as administrator and that folder is writable by the user, so only Microsoft's own signed winget is run
-        if (!Signed(winget, "Microsoft Corporation")) {
-            Msg.Info(this, "Windows Package Manager was not found, or is not the copy Microsoft signed. Install smartmontools yourself from https://www.smartmontools.org", "Cannot install from here");
+        if (!Signed(Winget, "Microsoft Corporation")) {
+            if (Msg.Ask(this, "Windows Package Manager (winget) is not on this PC, or is not the copy Microsoft signed, so it cannot install smartmontools for you.\n\n"
+                + "You can install it by hand instead: download the Windows installer, accept the default folder, then come back and choose Refresh drives.\n\n"
+                + "Open the smartmontools download page now?", "Install smartmontools by hand")) OpenLink(SmartSite);
             return;
         }
+        if (!Msg.Ask(this, "This uses Windows Package Manager (winget) and needs internet access. A window will open so you can watch it.", "Install smartmontools?")) return;
         try {
-            var p = Process.Start(new ProcessStartInfo(SystemExe("cmd.exe"), "/c \"\"" + winget + "\" install -e --id smartmontools.smartmontools --source winget\" & pause") { UseShellExecute = false, WorkingDirectory = Environment.SystemDirectory });
+            var p = Process.Start(new ProcessStartInfo(SystemExe("cmd.exe"), "/c \"\"" + Winget + "\" install -e --id smartmontools.smartmontools --source winget\" & pause") { UseShellExecute = false, WorkingDirectory = Environment.SystemDirectory });
             install.Enabled = false;
             var t = new Thread(delegate() {
                 p.WaitForExit();
                 BeginInvoke((Action)delegate {
                     install.Enabled = true;
-                    if (Smartctl() == null) Msg.Info(this, "smartmontools was not installed. You can download it from https://www.smartmontools.org");
-                    else { ShowInstall(false); if (running == 0) Reload(); }
+                    if (Smartctl() != null) { ShowInstall(false); if (running == 0) Reload(); }
+                    else if (Msg.Ask(this, "smartmontools still is not there. Open the download page so you can install it by hand?", "That did not work")) OpenLink(SmartSite);
                 });
             });
             t.IsBackground = true; t.Start();
@@ -629,6 +638,7 @@ partial class MainForm : Form {
     [STAThread]
     static void Main(string[] args) {
         Application.EnableVisualStyles();
+        Application.AddMessageFilter(new Wheels()); // the wheel scrolls whatever the pointer is over
         bool demo = args.Contains("--demo");
         if (args.Contains("--light")) Theme.Dark = false;
         Theme.Scale();
@@ -645,13 +655,14 @@ partial class MainForm : Form {
             var main = new MainForm(demo);
             int pick;
             foreach (var x in args) if (x.StartsWith("--select=") && int.TryParse(x.Substring(9), out pick)) { var n = pick; main.Shown += delegate { main.BeginInvoke((Action)delegate { var list = main.cards.Controls.OfType<DriveCard>().ToList(); if (n >= 0 && n < list.Count) main.Pick(list[n]); }); }; }
+            Func<int, DriveCard> nth = i => main.cards.Controls.OfType<DriveCard>().ElementAt(i);
             if (args.Contains("--demo-toast")) main.Shown += delegate { main.BeginInvoke((Action)delegate {
-                main.Pick((DriveCard)main.cards.Controls[2]);
+                main.Pick(nth(1));
                 main.Detail_.Note.Pop("Erase finished", "Every sector zeroed and read back", Theme.Green, "check"); }); };
-            if (args.Contains("--demo-listing")) main.Shown += delegate { main.BeginInvoke((Action)delegate { var w = main.ListingWindow(((DriveCard)main.cards.Controls[2]).Rec); w.StartPosition = FormStartPosition.Manual; w.Location = new Point(0, 0); w.Show(); }); };
-            if (args.Contains("--demo-health")) main.Shown += delegate { main.BeginInvoke((Action)delegate { var w = main.HealthWindow((DriveCard)main.cards.Controls[0]); w.StartPosition = FormStartPosition.Manual; w.Location = new Point(0, 0); w.Show(); }); };
+            if (args.Contains("--demo-listing")) main.Shown += delegate { main.BeginInvoke((Action)delegate { var w = main.ListingWindow(nth(1).Rec); w.StartPosition = FormStartPosition.Manual; w.Location = new Point(0, 0); w.Show(); }); };
+            if (args.Contains("--demo-health")) main.Shown += delegate { main.BeginInvoke((Action)delegate { var w = main.HealthWindow(nth(0)); w.StartPosition = FormStartPosition.Manual; w.Location = new Point(0, 0); w.Show(); }); };
             if (args.Contains("--demo-confirm") || args.Contains("--demo-welcome")) main.Shown += delegate { main.BeginInvoke((Action)delegate {
-                Btn ok; var w = args.Contains("--demo-welcome") ? main.WelcomeWindow() : main.ConfirmWindow((DriveCard)main.cards.Controls[3], out ok);
+                Btn ok; var w = args.Contains("--demo-welcome") ? main.WelcomeWindow() : main.ConfirmWindow(nth(0), out ok);
                 w.StartPosition = FormStartPosition.Manual; w.Location = new Point(0, 0); w.Show(); }); };
             Application.Run(main);
         }

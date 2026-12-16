@@ -14,14 +14,14 @@ class DriveCard : Control {
     public int Pct, Step = -1; // step: 0 prepare, 1 write zeros, 2 read back
     readonly Tween hover, mark, bar;
     bool selected;
-    public int Indent { set { Margin = new Padding(Theme.U(14) + value, 0, 0, Theme.U(6)); Width = Theme.U(246) - value; } }
+    public int Indent { set { Margin = new Padding(Theme.U(14) + value, 0, 0, Theme.U(6)); Width = Theme.U(252) - value; } }
     public bool Selected {
         get { return selected; }
         set { selected = value; mark.To(value ? 1 : 0); Invalidate(); }
     }
 
     public DriveCard(MainForm app, Disk d, Record r, bool archived = false) {
-        App = app; Disk = d; Rec = r; Archived = archived; Size = Theme.Sz(246, 86); Margin = new Padding(Theme.U(14), 0, 0, Theme.U(6)); Cursor = Cursors.Hand; TabStop = true;
+        App = app; Disk = d; Rec = r; Archived = archived; Size = Theme.Sz(252, 86); Margin = new Padding(Theme.U(14), 0, 0, Theme.U(6)); Cursor = Cursors.Hand; TabStop = true;
         hover = new Tween(this, 0, .3); mark = new Tween(this, 0, .3); bar = new Tween(this, 0, .18);
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.Selectable, true);
         Idle();

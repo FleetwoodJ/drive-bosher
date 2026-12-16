@@ -64,7 +64,7 @@ partial class MainForm {
         f.Controls.Add(Listed("Before you start", Theme.Red, new[] { "A full erase cannot be undone or recovered.", "Unplug every drive you do not want to erase.", "Back up anything you need first.",
             "Only erase drives you own or have permission to erase.", "Do not unplug a drive or shut down the PC during a job." }, 94));
         f.Controls.Add(Listed("Prerequisites", Theme.Accent, new[] { "Windows 10 or 11, run as administrator", ".NET Framework 4.8 (included in current Windows)",
-            "smartmontools, for SMART tests and health (there is an install button)", "Windows Package Manager and internet access, for that button" }, 267));
+            "smartmontools, for the SMART tests and the health view", "Erasing works without it; there is a button that installs it" }, 267));
         var agree = new Check("I have read and understood these warnings") { Left = Theme.U(24), Top = Theme.U(423) };
         f.Controls.Add(agree);
         var go = new Btn("Continue", Kind.Primary) { DialogResult = DialogResult.OK, Enabled = false };
@@ -82,16 +82,16 @@ partial class MainForm {
     }
 
     public Form ListingWindow(Record r) {
-        var f = new Sheet("eBay listing", 660, 666);
+        var f = new Sheet("eBay listing", 660, 722);
         f.Heading("eBay listing", "Built from this drive's readings. Edit anything before you copy it.", Theme.Accent, "tag");
         var count = f.Say("Title", 24, 90, 612, 20, Theme.Dim);
         var title = new Field(24, 112, 612, 38); title.Box.MaxLength = 80;
         f.Say("Extras (included items, condition)", 24, 160, 612, 20, Theme.Dim);
         var extras = new Field(24, 182, 612, 54, true); extras.Box.ScrollBars = ScrollBars.None;
         f.Say("Description", 24, 246, 612, 20, Theme.Dim);
-        var desc = new Field(24, 268, 612, 248, true);
-        f.Say("Your price", 24, 526, 200, 20, Theme.Dim);
-        var price = new Field(24, 548, 150, 40);
+        var desc = new Field(24, 268, 612, 302, true);
+        f.Say("Your price", 24, 580, 200, 20, Theme.Dim);
+        var price = new Field(24, 602, 150, 40);
         foreach (var c in new Control[] { title, extras, desc, price }) f.Controls.Add(c);
         title.Box.TextChanged += delegate { count.Text = "Title  (" + title.Box.Text.Length + " of 80)"; };
         extras.Box.TextChanged += delegate { desc.Box.Text = Text_.Description(r, extras.Box.Text).Replace("\r\n", "\n").Replace("\n", Environment.NewLine); };

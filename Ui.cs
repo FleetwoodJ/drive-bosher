@@ -240,7 +240,7 @@ class Field : Panel {
         SetBounds(Theme.U(x), Theme.U(y), Theme.U(width), Theme.U(height)); BackColor = Theme.Surface; DoubleBuffered = true;
         focus = new Tween(this, 0, .3);
         Box.BorderStyle = BorderStyle.None; Box.BackColor = Theme.Raised; Box.ForeColor = Theme.Fg; Box.Font = Theme.Font(13);
-        Box.Multiline = multiline; Box.ScrollBars = multiline ? ScrollBars.Vertical : ScrollBars.None;
+        Box.Multiline = multiline; Box.WordWrap = true; Box.ScrollBars = multiline ? ScrollBars.Vertical : ScrollBars.None;
         Box.SetBounds(Theme.U(13), multiline ? Theme.U(10) : (Height - Box.PreferredHeight) / 2, Width - Theme.U(26), multiline ? Height - Theme.U(20) : Box.PreferredHeight);
         Box.HandleCreated += delegate { Theme.ScrollBars(Box); };
         Box.GotFocus += delegate { focus.To(1); }; Box.LostFocus += delegate { focus.To(0); };
@@ -260,7 +260,7 @@ class Plate : Panel {
 }
 
 // Owner-drawn scrolling list with a slim scrollbar of its own, so every list matches
-class ScrollList : Control {
+class ScrollList : Control, IWheel {
     public Func<int> Count = delegate { return 0; };
     public Action<Graphics, int, Rectangle> Row;
     public int RowHeight = 22, Pad;
@@ -280,7 +280,8 @@ class ScrollList : Control {
     }
     void Scroll(int by) { int was = offset; offset = Math.Max(0, Math.Min(Max, offset + by)); if (was != offset) Invalidate(); }
     protected override void OnResize(EventArgs e) { base.OnResize(e); Changed(); }
-    protected override void OnMouseWheel(MouseEventArgs e) { Scroll(-e.Delta * RowHeight * 3 / 120); base.OnMouseWheel(e); }
+    public void Wheel(int delta) { Scroll(-delta * RowHeight * 3 / 120); }
+    protected override void OnMouseWheel(MouseEventArgs e) { Wheel(e.Delta); base.OnMouseWheel(e); }
     protected override void OnMouseDown(MouseEventArgs e) {
         Focus();
         if (Max > 0 && e.X >= BarX - Theme.U(4)) { dragging = true; grabbedAt = e.Y; grabbedOffset = offset; }
@@ -411,7 +412,7 @@ class Group : Control {
     public Action Toggle, Remove;
     readonly Tween turn, hover;
     public Group(string label, bool foldable) {
-        Label = label; Foldable = foldable; Size = Theme.Sz(246, 34); Margin = new Padding(Theme.U(14), Theme.U(10), 0, Theme.U(2));
+        Label = label; Foldable = foldable; Size = Theme.Sz(252, 34); Margin = new Padding(Theme.U(14), Theme.U(10), 0, Theme.U(2));
         turn = new Tween(this, 1, .3); hover = new Tween(this, 0, .3);
         Cursor = foldable ? Cursors.Hand : Cursors.Default; TabStop = foldable;
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.Selectable, true);
@@ -459,5 +460,74 @@ class Group : Control {
             g.Restore(state);
         }
         if (Focused && ShowFocusCues) using (var pen = new Pen(Theme.Accent) { DashStyle = System.Drawing.Drawing2D.DashStyle.Dot }) g.DrawRectangle(pen, 1, 1, Width - 3, Height - 3);
+    }
+}
+
+// Anything that scrolls. The filter below sends the wheel to whichever one is under the pointer.
+interface IWheel { void Wheel(int delta); }
+
+class Wheels : IMessageFilter {
+    public bool PreFilterMessage(ref Message m) {
+        if (m.Msg != 0x020A) return false; // WM_MOUSEWHEEL
+        int l = unchecked((int)(long)m.LParam);
+        var at = new Point(unchecked((short)(l & 0xFFFF)), unchecked((short)((l >> 16) & 0xFFFF)));
+        int delta = unchecked((short)((long)m.WParam >> 16));
+        foreach (Form f in Application.OpenForms) {
+            if (!f.Visible || !f.Bounds.Contains(at)) continue;
+            Control c = f, below;
+            while ((below = c.GetChildAtPoint(c.PointToClient(at))) != null && below != c) c = below;
+            while (c != null && !(c is IWheel)) c = c.Parent;
+            if (c == null) continue;
+            ((IWheel)c).Wheel(delta);
+            return true;
+        }
+        return false;
+    }
+}
+
+// Holds one tall control and scrolls it, with a scrollbar drawn in the app's own style
+class Scroller : Panel, IWheel {
+    Control inner; int offset, step = 40;
+    bool dragging, onBar; int grabbedAt, grabbedOffset;
+    public Scroller() {
+        SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
+    }
+    public void Hold(Control c, int rowStep) {
+        inner = c; step = rowStep; Controls.Add(c);
+        c.SizeChanged += delegate { Lay(); };
+        Lay();
+    }
+    int Max { get { return inner == null ? 0 : Math.Max(0, inner.Height - Height); } }
+    int BarX { get { return Width - Theme.U(10); } }
+    void Lay() {
+        if (inner == null) return;
+        offset = Math.Max(0, Math.Min(Max, offset));
+        inner.Location = new Point(0, -offset);
+        Invalidate();
+    }
+    protected override void OnResize(EventArgs e) { base.OnResize(e); Lay(); }
+    public void Wheel(int delta) { offset -= delta * step * 2 / 120; Lay(); }
+    protected override void OnMouseDown(MouseEventArgs e) {
+        if (Max > 0 && e.X >= BarX - Theme.U(4)) { dragging = true; grabbedAt = e.Y; grabbedOffset = offset; }
+        base.OnMouseDown(e);
+    }
+    protected override void OnMouseMove(MouseEventArgs e) {
+        bool over = Max > 0 && e.X >= BarX - Theme.U(4);
+        if (over != onBar) { onBar = over; Invalidate(); }
+        if (dragging && inner != null) {
+            int track = Height - Theme.U(8), thumb = Math.Max(Theme.U(30), track * Height / Math.Max(1, inner.Height));
+            offset = grabbedOffset + (e.Y - grabbedAt) * Max / Math.Max(1, track - thumb);
+            Lay();
+        }
+        base.OnMouseMove(e);
+    }
+    protected override void OnMouseUp(MouseEventArgs e) { dragging = false; base.OnMouseUp(e); }
+    protected override void OnMouseLeave(EventArgs e) { if (onBar) { onBar = false; Invalidate(); } base.OnMouseLeave(e); }
+    protected override void OnPaint(PaintEventArgs e) {
+        var g = e.Graphics; g.Clear(BackColor);
+        if (Max <= 0 || inner == null) return;
+        int track = Height - Theme.U(8), thumb = Math.Max(Theme.U(30), track * Height / inner.Height);
+        int y = Theme.U(4) + (track - thumb) * offset / Math.Max(1, Max);
+        Theme.Box(g, new RectangleF(BarX, y, Theme.U(5), thumb), 3, dragging || onBar ? Theme.Dim : Theme.Line);
     }
 }
