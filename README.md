@@ -18,9 +18,10 @@ These and the warnings are shown once on each new install and must be accepted.
 - **Full erase**: removes the partitions, writes zeros to every addressable sector, then reads the whole drive back and checks every byte is zero
 - Quick and full SMART self-tests, and a health view with every SMART attribute
 - Drive list split into **Active** (plugged in now) and **Archive** (what you have already done, in folders by erase date)
-- PDF report for one drive or for all of them, with serial numbers masked
+- **Certificate of erasure** as a PDF, on the NIST SP 800-88 Rev. 2 template: device, method, verification, result, the tool and its version, a certificate number, a fingerprint of the record, and a line for you and the client to sign
 - eBay title and description built from the drive's own readings
-- Light and dark themes, switched with the button in the top right
+- A plain verdict per drive: **Safe to pass on**, or **Not fully cleared** with the reason
+- Light and dark themes, a settings sheet, tooltips and a help sheet
 - Temperature watched during an erase: amber at 50 °C, red at 60 °C
 - Sound and a flashing taskbar button when a job finishes
 - Windows is asked not to restart or shut down while a job runs
@@ -33,7 +34,9 @@ Three things that pass cannot reach, on any tool that works this way:
 - **Hidden areas (HPA or DCO).** These hide sectors from Windows. Drive Bosher asks smartctl and warns if it reports one, but smartctl does not always detect them. Retail NAS and desktop drives rarely have one; laptop drives with a recovery partition sometimes do.
 - **Solid state drives.** Wear levelling means an overwrite does not touch every flash cell. Use the drive's own secure erase for an SSD.
 
-The PDF says all of this, and records how many bytes were confirmed to read back as zeros.
+**So the app checks all three and tells you which you have.** A drive that reports no retired sectors and no hidden area has nowhere for data to hide, so a verified overwrite really did cover everything: the app says *Safe to pass on*. A drive that has retired even one sector says *Not fully cleared*, and the advice is to destroy it rather than pass it on. The certificate carries the same verdict, the sector counts behind it, and the number of bytes confirmed to read back as zeros.
+
+If a drive held client data and you need more than Clear, the standard calls for **Purge**: ATA Sanitize or Secure Erase, run by the drive's own firmware, which reaches retired sectors and hidden areas. Drive Bosher does not issue those commands. Use ShredOS/nwipe or the manufacturer's tool over a direct SATA connection, then use **Check it is empty** here as an independent second opinion and for the certificate.
 
 ## Safety
 - System, boot, page file and app drives are never listed
