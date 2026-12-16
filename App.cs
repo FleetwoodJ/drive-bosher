@@ -59,77 +59,6 @@ class DriveChanged : Exception {
     public DriveChanged() : base("A different drive is now in this slot. Its old results were cleared - check the card and start again.") { }
 }
 
-class DriveCard : Panel {
-    public Disk Disk; public Record Rec; public readonly MainForm App;
-    public volatile bool Busy, Stop; string stage = "", note = ""; int pct;
-    Btn quick, full, erase, stop, listing, report;
-    readonly FlowLayoutPanel row1, row2;
-
-    public DriveCard(MainForm app, Disk d, Record r) {
-        App = app; Disk = d; Rec = r; Size = new Size(564, 262); DoubleBuffered = true; Margin = new Padding(0, 0, 16, 16);
-        row1 = new FlowLayoutPanel { Location = new Point(18, 170), Size = new Size(536, 36), WrapContents = false };
-        row2 = new FlowLayoutPanel { Location = new Point(18, 210), Size = new Size(536, 36), WrapContents = false };
-        quick = new Btn("Quick SMART test", Kind.Secondary, delegate { App.SelfTest(this, false); });
-        full = new Btn("Full SMART test", Kind.Secondary, delegate { App.SelfTest(this, true); });
-        erase = new Btn("Full erase", Kind.Danger, delegate { App.Erase(this); });
-        stop = new Btn("Stop", Kind.Secondary, delegate { if (Msg.Ask(App, "A stopped erase counts as failed.", "Stop this job?")) Stop = true; });
-        listing = new Btn("Write listing", Kind.Secondary, delegate { App.Listing(this); });
-        report = new Btn("PDF report", Kind.Secondary, delegate { App.Export(this); });
-        row1.Controls.AddRange(new Control[] { quick, full, erase, stop });
-        row2.Controls.AddRange(new Control[] { listing, report, new Btn("View log", Kind.Secondary, delegate { App.OpenLog(this); }), new Btn("Health", Kind.Secondary, delegate { App.ShowHealth(this); }) });
-        Controls.Add(row1); Controls.Add(row2);
-        Restyle(); Idle();
-    }
-
-    public void Restyle() {
-        BackColor = Theme.Bg; row1.BackColor = row2.BackColor = Theme.Surface;
-        Invalidate(true);
-    }
-    public void Set(string newStage, string newNote, int percent) {
-        if (IsDisposed) return;
-        if (InvokeRequired) { BeginInvoke((Action)delegate { Set(newStage, newNote, percent); }); return; }
-        stage = newStage; note = newNote; pct = Math.Max(0, Math.Min(100, percent)); Buttons(); Invalidate();
-    }
-    public void Idle() {
-        if (InvokeRequired) { BeginInvoke((Action)Idle); return; }
-        bool failed = Rec.TestResult == "Failed" || Rec.EraseResult == "Failed" || Rec.Healthy == false;
-        stage = failed ? "FAILED" : Rec.Tested && Rec.Erased ? "PASSED" : "READY";
-        note = "SMART test: " + (Rec.TestType + " " + Rec.TestResult).Trim() + "     Erase: " + Rec.EraseResult;
-        pct = stage == "PASSED" ? 100 : 0; Buttons(); Invalidate();
-    }
-    void Buttons() {
-        quick.Enabled = full.Enabled = erase.Enabled = report.Enabled = !Busy; stop.Enabled = Busy;
-        listing.Enabled = !Busy && Rec.Tested;
-    }
-
-    protected override void OnPaint(PaintEventArgs e) {
-        base.OnPaint(e); var g = e.Graphics;
-        Color c = stage == "PASSED" ? Theme.Green : stage == "FAILED" ? Theme.Red : stage == "READY" ? Theme.Dim : stage.Contains("SMART") ? Theme.Purple : Theme.Accent;
-        Theme.Box(g, new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f), 14, Theme.Surface, Theme.Line);
-        using (var h = Theme.Font(17, true)) using (var s = Theme.Font(12)) using (var n = Theme.Font(21, true)) using (var tag = Theme.Font(10.5f, true)) {
-            TextRenderer.DrawText(g, (Text_.Name(Rec) == "" ? Disk.Model : Text_.Name(Rec)) + " " + Disk.Tb + "TB", h, new Point(17, 14), Theme.Fg);
-            TextRenderer.DrawText(g, "Disk " + Disk.Number + "   " + Text_.Mask(Rec.Serial) + "   " + Disk.Letters, s, new Point(18, 40), Theme.Dim);
-            var w = TextRenderer.MeasureText(stage, tag).Width + 18;
-            var pill = new Rectangle(Width - 18 - w, 17, w, 24);
-            Theme.Box(g, pill, 12, Theme.Tint(c, Theme.Surface, 0.16));
-            TextRenderer.DrawText(g, stage, tag, pill, c, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
-            int level = Text_.TempLevel(Rec.Temp);
-            string[] k = { "Power-on hours", level == 2 ? "Temperature: HOT" : level == 1 ? "Temperature: WARM" : "Temperature", "Reallocated", "Pending" };
-            string[] v = { Text_.V(Rec.Hours), Rec.Temp == null ? "-" : Rec.Temp + " °C", Text_.V(Rec.Reallocated), Text_.V(Rec.Pending) };
-            for (int i = 0; i < 4; i++) {
-                Color val = i == 1 && level > 0 ? (level == 2 ? Theme.Red : Theme.Amber) : i > 1 && v[i] != "0" && v[i] != "-" ? Theme.Amber : Theme.Fg;
-                var tile = new RectangleF(18 + i * 134, 68, 128, 56);
-                Theme.Box(g, tile, 9, i == 1 && level > 0 ? Theme.Tint(val, Theme.Surface, 0.13) : Theme.Raised);
-                TextRenderer.DrawText(g, k[i], s, new Point((int)tile.X + 8, 74), i == 1 && level > 0 ? val : Theme.Dim);
-                TextRenderer.DrawText(g, v[i], n, new Point((int)tile.X + 7, 92), val);
-            }
-            Theme.Box(g, new RectangleF(18, 137, 532, 8), 4, Theme.Raised);
-            if (pct > 0) Theme.Box(g, new RectangleF(18, 137, Math.Max(8, 532 * pct / 100), 8), 4, stage == "READY" ? Theme.Dim : c);
-            TextRenderer.DrawText(g, note, s, new Point(17, 152), Theme.Dim);
-        }
-    }
-}
-
 partial class MainForm : Form {
     [DllImport("kernel32.dll")] static extern uint SetThreadExecutionState(uint f);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool ShutdownBlockReasonCreate(IntPtr h, string reason);
@@ -139,54 +68,64 @@ partial class MainForm : Form {
     readonly FlowLayoutPanel cards = new FlowLayoutPanel();
     readonly TextBox log = new TextBox();
     readonly Label sub = new Label();
-    Btn install; Panel head, strip, logBox; FlowLayoutPanel top; Label name;
+    Btn install, themeButton; Panel side, brand, tools; Detail detail; Label name;
     readonly string root; readonly bool demo; readonly object gate = new object();
     int running;
 
     public MainForm(bool demoMode) {
         demo = demoMode;
-        Text = "Drive Bosher" + (demo ? " (demo data)" : ""); ClientSize = new Size(1200, 800); MinimumSize = new Size(1000, 600);
+        var U = (Func<float, int>)Theme.U;
+        Text = "Drive Bosher" + (demo ? " (demo data)" : "");
+        var screen = Screen.PrimaryScreen.WorkingArea;
+        ClientSize = new Size(Math.Min(U(1200), screen.Width), Math.Min(U(800), screen.Height - U(32)));
+        MinimumSize = new Size(Math.Min(U(1040), screen.Width), Math.Min(U(640), screen.Height));
         Font = Theme.Font(12); StartPosition = FormStartPosition.CenterScreen;
         root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "DriveBosher");
         foreach (var d in new[] { "Logs", "Results", "Exports" }) Directory.CreateDirectory(Path.Combine(root, d));
         var themeFile = Path.Combine(root, "theme.txt");
         if (!demo) Theme.Load(themeFile);
 
-        head = new Panel { Dock = DockStyle.Top, Height = 76 };
-        head.Paint += delegate(object s, PaintEventArgs e) {
+        side = new Panel { Dock = DockStyle.Left, Width = U(286) };
+        brand = new Panel { Dock = DockStyle.Top, Height = U(116) };
+        brand.Paint += delegate(object s, PaintEventArgs e) {
             var g = e.Graphics;
-            Theme.Box(g, new RectangleF(20, 18, 42, 42), 12, Theme.Accent);
-            using (var pen = new Pen(Color.White, 2.2f)) { g.DrawEllipse(pen, 30, 28, 22, 22); g.DrawEllipse(pen, 38, 36, 6, 6); }
+            Theme.Box(g, new RectangleF(U(20), U(22), U(40), U(40)), 12, Theme.Accent);
+            Icons.Draw(g, "drive", new RectangleF(U(29), U(31), U(22), U(22)), Color.White);
+            Theme.Text(g, "YOUR DRIVES", 10.5f, true, Theme.Dim, new Rectangle(U(22), U(90), U(200), U(16)));
         };
-        name = new Label { Text = "Drive Bosher", Font = Theme.Font(22, true), AutoSize = true, Location = new Point(73, 14), BackColor = Color.Transparent };
-        sub.AutoSize = true; sub.Location = new Point(76, 47); sub.BackColor = Color.Transparent; head.Controls.Add(name); head.Controls.Add(sub);
-        top = new FlowLayoutPanel { Dock = DockStyle.Right, Width = 640, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(0, 21, 12, 0), WrapContents = false };
-        top.Controls.Add(new Btn("Export all (PDF)", Kind.Primary, delegate { ExportAll(); }));
-        top.Controls.Add(new Btn("Refresh drives", Kind.Secondary, delegate { Reload(); }));
-        install = new Btn("Install Smart Monitoring Tools", Kind.Warning, delegate { InstallSmartctl(); });
-        install.Visible = demo || Smartctl() == null; top.Controls.Add(install);
-        var mode = new Check("Dark mode", true) { Checked = Theme.Dark, Margin = new Padding(0, 4, 18, 0) };
-        mode.CheckedChanged += delegate { Theme.Dark = mode.Checked; if (!demo) Theme.Save(themeFile); Restyle(); };
-        top.Controls.Add(mode);
-        head.Controls.Add(top);
+        name = new Label { Text = "Drive Bosher", Font = Theme.Font(17, true), AutoSize = true, Location = new Point(U(70), U(20)), BackColor = Color.Transparent };
+        sub.Location = new Point(U(72), U(45)); sub.Size = Theme.Sz(208, 34); sub.Font = Theme.Font(11); sub.BackColor = Color.Transparent;
+        brand.Controls.Add(name); brand.Controls.Add(sub);
 
-        cards.Dock = DockStyle.Fill; cards.AutoScroll = true; cards.Padding = new Padding(20, 16, 0, 0);
-        log.Multiline = true; log.ReadOnly = true; log.ScrollBars = ScrollBars.Vertical; log.Dock = DockStyle.Fill; log.Font = new Font("Consolas", 12f, GraphicsUnit.Pixel); log.BorderStyle = BorderStyle.None;
-        logBox = new Panel { Dock = DockStyle.Bottom, Height = 100, Padding = new Padding(20, 30, 8, 8) };
-        logBox.Paint += delegate(object s, PaintEventArgs e) {
-            using (var pen = new Pen(Theme.Line)) e.Graphics.DrawLine(pen, 0, 0, logBox.Width, 0);
-            using (var f = Theme.Font(12, true)) TextRenderer.DrawText(e.Graphics, "Activity", f, new Point(18, 8), Theme.Dim);
+        tools = new Panel { Dock = DockStyle.Bottom };
+        install = new Btn("Install Smart Monitoring Tools", Kind.Warning, delegate { InstallSmartctl(); }, "download");
+        var refresh = new Btn("Refresh drives", Kind.Secondary, delegate { Reload(); }, "refresh");
+        var export = new Btn("Export all (PDF)", Kind.Primary, delegate { ExportAll(); }, "download");
+        foreach (var b in new[] { install, refresh, export }) { b.Width = U(256); tools.Controls.Add(b); }
+        Action stack = () => {
+            int y = U(12);
+            foreach (var b in new[] { install, refresh, export }) { if (b == install && !showInstall) continue; b.Location = new Point(U(14), y); y += U(48); }
+            tools.Height = y + U(10);
         };
-        logBox.Controls.Add(log);
-        strip = new Panel { Dock = DockStyle.Top, Height = 32 };
-        strip.Paint += delegate(object s, PaintEventArgs e) {
-            using (var f = Theme.Font(12.5f, true)) TextRenderer.DrawText(e.Graphics, "Full erase permanently destroys all data. Check the drive on the card before you confirm.", f, strip.ClientRectangle, Theme.Red, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
-        };
-        strip.Resize += delegate { strip.Invalidate(); };
-        Controls.Add(cards); Controls.Add(logBox); Controls.Add(strip); Controls.Add(head);
+        showInstall = demo || Smartctl() == null; install.Visible = showInstall; stack();
+        restack = stack;
+
+        cards.Dock = DockStyle.Fill; cards.AutoScroll = true; cards.FlowDirection = FlowDirection.TopDown; cards.WrapContents = false;
+        side.Controls.Add(cards); side.Controls.Add(tools); side.Controls.Add(brand);
+
+        log.Multiline = true; log.ReadOnly = true; log.ScrollBars = ScrollBars.Vertical; log.Font = new Font("Consolas", 12f * Theme.K, GraphicsUnit.Pixel); log.BorderStyle = BorderStyle.None;
+        detail = new Detail(this, log);
+        themeButton = new Btn("", Kind.Secondary, delegate { Theme.Dark = !Theme.Dark; if (!demo) Theme.Save(themeFile); Restyle(); });
+        themeButton.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+        var tip = new ToolTip(); tip.SetToolTip(themeButton, "Switch between light and dark");
+        detail.Controls.Add(themeButton);
+        var edge = new Panel { Dock = DockStyle.Left, Width = 1 };
+        Controls.Add(detail); Controls.Add(edge); Controls.Add(side);
+        edge.Name = "edge";
+        Load += delegate { themeButton.Location = new Point(detail.Width - U(28) - themeButton.Width, U(26)); Restyle(); };
         Restyle();
         cards.HandleCreated += delegate { Theme.ScrollBars(cards); }; log.HandleCreated += delegate { Theme.ScrollBars(log); };
-        HandleCreated += delegate { Theme.TitleBar(this); };
+        HandleCreated += delegate { Theme.TitleBar(this, Theme.Side); };
         FormClosing += delegate(object s, FormClosingEventArgs e) {
             if (running == 0) return;
             e.Cancel = true;
@@ -194,17 +133,26 @@ partial class MainForm : Form {
         };
         Shown += delegate { if (Welcome()) Reload(); else Close(); };
     }
+    bool showInstall; Action restack;
+    void ShowInstall(bool show) { showInstall = show; install.Visible = show; restack(); }
 
     void Restyle() {
         BackColor = Theme.Bg; ForeColor = Theme.Fg;
-        head.BackColor = cards.BackColor = Theme.Bg; top.BackColor = Theme.Bg;
+        side.BackColor = brand.BackColor = tools.BackColor = cards.BackColor = Theme.Side;
+        Controls["edge"].BackColor = Theme.Line;
+        detail.BackColor = Theme.Bg; log.BackColor = Theme.Surface; log.ForeColor = Theme.Dim;
         name.ForeColor = Theme.Fg; sub.ForeColor = Theme.Dim;
-        strip.BackColor = Theme.Tint(Theme.Red, Theme.Bg, 0.11);
-        logBox.BackColor = log.BackColor = Theme.Surface; log.ForeColor = Theme.Dim;
-        foreach (var c in cards.Controls.OfType<DriveCard>()) c.Restyle();
-        if (IsHandleCreated) { Theme.TitleBar(this); Theme.ScrollBars(cards); Theme.ScrollBars(log); }
+        themeButton.Icon = Theme.Dark ? "sun" : "moon";
+        if (IsHandleCreated) { Theme.TitleBar(this, Theme.Side); Theme.ScrollBars(cards); Theme.ScrollBars(log); }
         Invalidate(true);
     }
+
+    public void Pick(DriveCard card) {
+        detail.Card = card;
+        foreach (var c in cards.Controls.OfType<DriveCard>()) c.Selected = c == card;
+        detail.Update_();
+    }
+    public void Changed(DriveCard card) { if (detail != null && detail.Card == card) detail.Update_(); }
 
     // Ask Windows not to restart or shut down while a drive is being worked on
     protected override void WndProc(ref Message m) {
@@ -276,9 +224,9 @@ partial class MainForm : Form {
     void Reload() {
         if (running > 0) { Msg.Info(this, "Wait for running jobs to finish before refreshing."); return; }
         foreach (Control c in cards.Controls.Cast<Control>().ToList()) c.Dispose();
-        cards.Controls.Clear();
+        cards.Controls.Clear(); Pick(null);
         if (demo) { Demo(); return; }
-        install.Visible = Smartctl() == null;
+        ShowInstall(Smartctl() == null);
         try {
             var all = Query(); var free = all.Where(d => d.Why == "").ToList();
             sub.Text = free.Count + " drive(s) available, " + (all.Count - free.Count) + " locked" + (Smartctl() == null ? "  -  smartctl not found, SMART is unavailable" : "");
@@ -286,6 +234,7 @@ partial class MainForm : Form {
                 var card = new DriveCard(this, d, LoadRecord(d)); cards.Controls.Add(card);
                 if (Smartctl() != null) Job(card, "READING", delegate { ReadSmart(card); }, false);
             }
+            if (cards.Controls.Count > 0) Pick((DriveCard)cards.Controls[0]);
         } catch (Exception ex) { sub.Text = "Could not list drives: " + ex.Message; }
     }
 
@@ -302,7 +251,7 @@ partial class MainForm : Form {
                 BeginInvoke((Action)delegate {
                     install.Enabled = true;
                     if (Smartctl() == null) Msg.Info(this, "smartmontools was not installed. You can download it from https://www.smartmontools.org");
-                    else { install.Visible = false; if (running == 0) Reload(); }
+                    else { ShowInstall(false); if (running == 0) Reload(); }
                 });
             });
             t.IsBackground = true; t.Start();
@@ -317,9 +266,11 @@ partial class MainForm : Form {
             var r = new Record { Model = d.Model, Serial = d.Serial, Tb = d.Tb, Hours = i < 2 ? 171 : 4077, Temp = i == 0 ? 52 : 27 + i, Reallocated = 0, Pending = 0, Healthy = true };
             if (i == 2) { r.TestType = "Full"; r.TestResult = "Passed"; r.EraseResult = "Passed"; }
             var c = new DriveCard(this, d, r); cards.Controls.Add(c);
-            if (i == 0) { c.Busy = true; c.Set("ERASING", "Writing zeros  62%   190 MB/s   about 5 h 40 m left", 62); }
-            if (i == 1) { c.Busy = true; c.Set("FULL SMART TEST", "Full SMART test  40% done", 40); }
+            if (i == 0) { c.Busy = true; c.Set("ERASING", "190 MB/s  ·  about 5 h 40 m left in this pass", 62); }
+            if (i == 1) { c.Busy = true; c.Set("FULL SMART TEST", "The drive is testing itself. 40% done.", 40); }
         }
+        Pick((DriveCard)cards.Controls[0]);
+        log.Text = "Sample activity (demo mode)\r\nDisk 1  === ERASING\r\nDisk 1  Writing zeros\r\nDisk 1  Temperature 52 °C: running warm.";
     }
 
     // Every job runs on its own thread, one per card
@@ -443,7 +394,7 @@ partial class MainForm : Form {
                     if ((shown - checkedTemp).TotalSeconds >= 60) { checkedTemp = shown; CheckTemperature(c); }
                     double secs = Math.Max(1, (shown - began).TotalSeconds), rate = done / secs; var left = TimeSpan.FromSeconds((total - done) / Math.Max(1, rate));
                     int p = (int)(done * 100 / total);
-                    c.Set(write ? "ERASING" : "VERIFYING", what + "  " + p + "%   " + (rate / 1e6).ToString("0") + " MB/s   about " + (int)left.TotalHours + " h " + left.Minutes + " m left in this pass", p);
+                    c.Set(write ? "ERASING" : "VERIFYING", (rate / 1e6).ToString("0") + " MB/s  ·  about " + (int)left.TotalHours + " h " + left.Minutes + " m left in this pass", p);
                 });
             }
             c.Rec.EraseResult = "Passed"; c.Rec.EraseTime = (DateTime.Now - start).ToString(@"d\d\ hh\h\ mm\m"); Save(c.Rec);
@@ -501,6 +452,8 @@ partial class MainForm : Form {
         Application.EnableVisualStyles();
         bool demo = args.Contains("--demo");
         if (args.Contains("--light")) Theme.Dark = false;
+        Theme.Scale();
+        foreach (var x in args) if (x.StartsWith("--scale=")) Theme.K = float.Parse(x.Substring(8), System.Globalization.CultureInfo.InvariantCulture);
         if (!demo && !new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator)) {
             try { Process.Start(new ProcessStartInfo(Application.ExecutablePath) { UseShellExecute = true, Verb = "runas" }); }
             catch { Msg.Info(null, "Drive Bosher needs to run as administrator.", "Administrator needed"); }
@@ -509,6 +462,7 @@ partial class MainForm : Form {
         bool first; using (var one = new Mutex(true, "Global\\DriveBosher", out first)) {
             if (!first) { Msg.Info(null, "Drive Bosher is already open.", "Already running"); return; }
             var main = new MainForm(demo);
+            foreach (var x in args) if (x.StartsWith("--select=")) { var n = int.Parse(x.Substring(9)); main.Shown += delegate { main.BeginInvoke((Action)delegate { main.Pick((DriveCard)main.cards.Controls[n]); }); }; }
             if (args.Contains("--demo-listing")) main.Shown += delegate { main.BeginInvoke((Action)delegate { var w = main.ListingWindow(((DriveCard)main.cards.Controls[2]).Rec); w.StartPosition = FormStartPosition.Manual; w.Location = new Point(0, 0); w.Show(); }); };
             if (args.Contains("--demo-health")) main.Shown += delegate { main.BeginInvoke((Action)delegate { var w = main.HealthWindow((DriveCard)main.cards.Controls[0]); w.StartPosition = FormStartPosition.Manual; w.Location = new Point(0, 0); w.Show(); }); };
             if (args.Contains("--demo-confirm") || args.Contains("--demo-welcome")) main.Shown += delegate { main.BeginInvoke((Action)delegate {

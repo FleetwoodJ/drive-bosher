@@ -62,18 +62,14 @@ public class Health {
     }
 
     public Form Window(string title, string bus, string letters) {
-        var f = new Sheet("Health - " + title, 900, 690) { BackColor = Theme.Surface };
+        var f = new Sheet("Health - " + title, 900, 660);
         Color c = Status == "Good" ? Theme.Green : Status == "Caution" ? Theme.Amber : Status == "Bad" ? Theme.Red : Theme.Dim;
-        f.Heading(title, "Drive health, read from SMART", c, Status == "Good" ? "\u2713" : Status == "Unknown" ? "?" : "!");
-        Action<string, string, int, Color> tile = (k, v, x, col) => {
-            var p = new Panel { Left = x, Top = 90, Width = 207, Height = 66, BackColor = Theme.Surface };
-            p.Paint += delegate(object s, PaintEventArgs e) {
-                Theme.Box(e.Graphics, new RectangleF(0.5f, 0.5f, p.Width - 1.5f, p.Height - 1.5f), 10, Theme.Raised, Theme.Line);
-                using (var small = Theme.Font(12)) TextRenderer.DrawText(e.Graphics, k, small, new Point(11, 9), Theme.Dim);
-                using (var big = Theme.Font(21, true)) TextRenderer.DrawText(e.Graphics, v, big, new Point(9, 30), col);
-            };
-            f.Controls.Add(p);
-        };
+        f.Heading(title, "Drive health, read from SMART", c, Status == "Good" ? "check" : Status == "Unknown" ? "drive" : "warn");
+        Action<string, string, int, Color> tile = (k, v, x, col) => f.Controls.Add(new Plate(x, 90, 207, 68, Theme.Surface, (g, p) => {
+            Theme.Box(g, new RectangleF(.5f, .5f, p.Width - 1.5f, p.Height - 1.5f), 12, Theme.Raised, Theme.Line);
+            Theme.Text(g, k, 12, false, Theme.Dim, new Rectangle(Theme.U(12), Theme.U(10), p.Width - Theme.U(16), Theme.U(18)));
+            Theme.Text(g, v, 21, true, col, new Rectangle(Theme.U(10), Theme.U(32), p.Width - Theme.U(14), Theme.U(30)));
+        }));
         tile("Overall health", Status, 24, c); tile("Temperature", Temp, 239, Theme.Fg);
         tile("Power on hours", Hours, 454, Theme.Fg); tile("Power on count", Cycles, 669, Theme.Fg);
         var masked = Text_.Mask(Serial);
@@ -85,19 +81,19 @@ public class Health {
         field("Interface", bus, 24, 224); field("Transfer mode", Speed, 24, 250); field("Drive letter", letters.Trim() == "" ? "None" : letters.Trim(), 24, 276);
         field("Standard", Standard, 454, 172); field("Features", Features, 454, 198); field("Total host reads", Reads, 454, 224);
         field("Total host writes", Writes, 454, 250); field("Rotation rate", Rotation, 454, 276);
-        var show = new Check("Show full serial number") { Left = 24, Top = 302 };
+        var show = new Check("Show full serial number") { Left = Theme.U(24), Top = Theme.U(302) };
         show.CheckedChanged += delegate { serial.Text = show.Checked ? Serial : masked; };
         f.Controls.Add(show);
 
-        var grid = new DataGridView { Left = 24, Top = 338, Width = 852, Height = 328, ReadOnly = true, AllowUserToAddRows = false, AllowUserToDeleteRows = false, AllowUserToResizeRows = false,
+        var grid = new DataGridView { Left = Theme.U(24), Top = Theme.U(338), Width = Theme.U(852), Height = Theme.U(300), ReadOnly = true, AllowUserToAddRows = false, AllowUserToDeleteRows = false, AllowUserToResizeRows = false,
             RowHeadersVisible = false, SelectionMode = DataGridViewSelectionMode.FullRowSelect, BorderStyle = BorderStyle.None, CellBorderStyle = DataGridViewCellBorderStyle.SingleHorizontal,
             EnableHeadersVisualStyles = false, ColumnHeadersBorderStyle = DataGridViewHeaderBorderStyle.None, ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.DisableResizing,
-            ColumnHeadersHeight = 32, BackgroundColor = Theme.Surface, GridColor = Theme.Line, MultiSelect = false };
-        grid.RowTemplate.Height = 26;
+            ColumnHeadersHeight = Theme.U(32), BackgroundColor = Theme.Surface, GridColor = Theme.Line, MultiSelect = false };
+        grid.RowTemplate.Height = Theme.U(26);
         var cell = grid.DefaultCellStyle; cell.BackColor = cell.SelectionBackColor = Theme.Surface; cell.ForeColor = cell.SelectionForeColor = Theme.Fg; cell.Font = Theme.Font(12.5f);
         var header = grid.ColumnHeadersDefaultCellStyle; header.BackColor = header.SelectionBackColor = Theme.Raised; header.ForeColor = header.SelectionForeColor = Theme.Dim; header.Font = Theme.Font(12, true);
         string[] cols = { "Status", "ID", "Attribute", "Current", "Worst", "Threshold", "Raw value" }; int[] widths = { 80, 50, 300, 80, 70, 90, 160 };
-        for (int i = 0; i < cols.Length; i++) grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = cols[i], Width = widths[i], SortMode = DataGridViewColumnSortMode.NotSortable });
+        for (int i = 0; i < cols.Length; i++) grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = cols[i], Width = Theme.U(widths[i]), SortMode = DataGridViewColumnSortMode.NotSortable });
         foreach (var a in Attributes) {
             var row = grid.Rows[grid.Rows.Add((object[])a)];
             var col = a[0] == "Bad" ? Theme.Red : a[0] == "Caution" ? Theme.Amber : Theme.Green;

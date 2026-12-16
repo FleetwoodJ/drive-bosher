@@ -17,7 +17,7 @@ These and the warnings are shown once on each new install and must be accepted.
 ## Features
 - Full erase: removes partitions, writes zeros to every addressable sector, then reads the whole drive back
 - Quick and full SMART self-tests, and a health view with SMART attributes
-- Light and dark modes, with a toggle in the header
+- Light and dark themes, switched with the button in the top right
 - Temperature warnings during an erase (50 °C warm, 60 °C hot)
 - Sound and a flashing taskbar button when a job finishes
 - Windows is asked not to restart or shut down while a job runs (a forced restart or power cut still will)
