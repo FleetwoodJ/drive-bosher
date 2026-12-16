@@ -633,7 +633,8 @@ partial class MainForm : Form {
         if (args.Contains("--light")) Theme.Dark = false;
         Theme.Scale();
         Motion.Still = args.Contains("--still");
-        foreach (var x in args) if (x.StartsWith("--scale=")) Theme.K = float.Parse(x.Substring(8), System.Globalization.CultureInfo.InvariantCulture);
+        float scale;
+        foreach (var x in args) if (x.StartsWith("--scale=") && float.TryParse(x.Substring(8), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out scale) && scale >= .5f && scale <= 4f) Theme.K = scale;
         if (!demo && !new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator)) {
             try { Process.Start(new ProcessStartInfo(Application.ExecutablePath) { UseShellExecute = true, Verb = "runas" }); }
             catch { Msg.Info(null, "Drive Bosher needs to run as administrator.", "Administrator needed"); }
@@ -642,7 +643,8 @@ partial class MainForm : Form {
         bool first; using (var one = new Mutex(true, "Global\\DriveBosher", out first)) {
             if (!first) { Msg.Info(null, "Drive Bosher is already open.", "Already running"); return; }
             var main = new MainForm(demo);
-            foreach (var x in args) if (x.StartsWith("--select=")) { var n = int.Parse(x.Substring(9)); main.Shown += delegate { main.BeginInvoke((Action)delegate { main.Pick(main.cards.Controls.OfType<DriveCard>().ElementAt(n)); }); }; }
+            int pick;
+            foreach (var x in args) if (x.StartsWith("--select=") && int.TryParse(x.Substring(9), out pick)) { var n = pick; main.Shown += delegate { main.BeginInvoke((Action)delegate { var list = main.cards.Controls.OfType<DriveCard>().ToList(); if (n >= 0 && n < list.Count) main.Pick(list[n]); }); }; }
             if (args.Contains("--demo-toast")) main.Shown += delegate { main.BeginInvoke((Action)delegate {
                 main.Pick((DriveCard)main.cards.Controls[2]);
                 main.Detail_.Note.Pop("Erase finished", "Every sector zeroed and read back", Theme.Green, "check"); }); };
