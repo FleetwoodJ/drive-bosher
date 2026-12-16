@@ -77,8 +77,9 @@ partial class MainForm : Form {
     readonly List<Entry> entries = new List<Entry>();
     class Entry { public string Time = "", Who = "", Text = ""; public Color Colour; }
     readonly Label sub = new Label();
-    Btn install, themeButton; Panel side, brand, tools; Scroller scroller; Detail detail; Label name;
+    Btn install, themeButton, gearButton, helpButton; Panel side, brand, tools; Scroller scroller; Detail detail; Label name;
     readonly ToolTip tip = new ToolTip();
+    Prefs prefs;
     readonly string root; readonly bool demo; readonly object gate = new object();
     int running;
 
@@ -92,8 +93,10 @@ partial class MainForm : Form {
         Font = Theme.Font(12); StartPosition = FormStartPosition.CenterScreen;
         root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "DriveBosher");
         foreach (var d in new[] { "Logs", "Results", "Exports" }) Directory.CreateDirectory(Path.Combine(root, d));
-        var themeFile = Path.Combine(root, "theme.txt");
-        if (!demo) Theme.Load(themeFile);
+        bool asked = Theme.Dark; // the command line wins in demo mode
+        prefs = Prefs.Load(Path.Combine(root, "settings.txt"));
+        if (demo) Theme.Dark = asked;
+        Text_.Warm = prefs.Warm; Text_.Hot = prefs.Hot;
 
         side = new Panel { Dock = DockStyle.Left, Width = U(286) };
         brand = new Panel { Dock = DockStyle.Top, Height = U(92) };
@@ -135,14 +138,22 @@ partial class MainForm : Form {
             Theme.Text(g, row.Text, 12, false, row.Colour, new Rectangle(r.X + Theme.U(128), r.Y, r.Width - Theme.U(130), r.Height), TextFormatFlags.VerticalCenter);
         };
         detail = new Detail(this, log);
-        themeButton = new Btn("", Kind.Secondary, delegate { Theme.Dark = !Theme.Dark; if (!demo) Theme.Save(themeFile); Restyle(); });
+        themeButton = new Btn("", Kind.Secondary, delegate { Theme.Dark = !Theme.Dark; if (!demo) prefs.Save(); Restyle(); });
+        gearButton = new Btn("", Kind.Secondary, delegate { SettingsWindow(); }, "gear");
+        helpButton = new Btn("", Kind.Secondary, delegate { using (var h = HelpWindow()) h.ShowDialog(this); }, "help");
+        foreach (var b in new[] { gearButton, helpButton }) { b.Anchor = AnchorStyles.Top | AnchorStyles.Right; detail.Controls.Add(b); }
+        tip.SetToolTip(gearButton, "Settings"); tip.SetToolTip(helpButton, "What the buttons do");
         themeButton.Anchor = AnchorStyles.Top | AnchorStyles.Right;
         tip.SetToolTip(themeButton, "Switch between light and dark");
         detail.Controls.Add(themeButton);
         var edge = new Panel { Dock = DockStyle.Left, Width = 1 };
         Controls.Add(detail); Controls.Add(edge); Controls.Add(side);
         edge.Name = "edge";
-        Load += delegate { themeButton.Location = new Point(detail.Width - U(28) - themeButton.Width, U(26)); Restyle(); };
+        Load += delegate {
+            int x = detail.Width - U(28);
+            foreach (var b in new[] { themeButton, gearButton, helpButton }) { x -= b.Width; b.Location = new Point(x, U(26)); x -= U(8); }
+            Restyle();
+        };
         Restyle();
         HandleCreated += delegate { Theme.TitleBar(this, Theme.Side); };
         FormClosing += delegate(object s, FormClosingEventArgs e) {
@@ -185,18 +196,20 @@ partial class MainForm : Form {
 
     // Ask Windows not to restart or shut down while a drive is being worked on
     protected override void WndProc(ref Message m) {
-        if (m.Msg == 0x11 && running > 0) { m.Result = IntPtr.Zero; return; } // WM_QUERYENDSESSION
+        if (m.Msg == 0x11 && running > 0 && prefs != null && prefs.HoldRestart) { m.Result = IntPtr.Zero; return; } // WM_QUERYENDSESSION
         base.WndProc(ref m);
     }
     void Guard(bool on) {
         SetThreadExecutionState(on ? 0x80000001u : 0x80000000u); // no sleep while working
+        if (!prefs.HoldRestart) return;
         try { if (on) ShutdownBlockReasonCreate(Handle, "Drive Bosher is working on a drive. Restarting now would interrupt it."); else ShutdownBlockReasonDestroy(Handle); }
         catch (Exception) { } // the WM_QUERYENDSESSION refusal still applies
     }
     // Sound and a flashing taskbar button when a job ends
     void Alert(bool problem) {
         try {
-            (problem ? System.Media.SystemSounds.Exclamation : System.Media.SystemSounds.Asterisk).Play();
+            if (prefs.Sound) (problem ? System.Media.SystemSounds.Exclamation : System.Media.SystemSounds.Asterisk).Play();
+            if (!prefs.Flash) return;
             var info = new FlashInfo { Size = (uint)Marshal.SizeOf(typeof(FlashInfo)), Window = Handle, Flags = 3 | 12, Count = uint.MaxValue }; // until brought to the front
             FlashWindowEx(ref info);
         } catch (Exception) { }
@@ -226,12 +239,12 @@ partial class MainForm : Form {
             if (File.Exists(p)) {
                 var r = new JavaScriptSerializer().Deserialize<Record>(File.ReadAllText(p));
                 if (r.Size != d.Size) throw new Exception("Saved results belong to a different drive.");
-                r.Key = KeyOf(d); r.Tb = d.Tb;
+                r.Key = KeyOf(d); r.Tb = d.Tb; r.Link = Text_.Bus(d.Bus);
                 if (r.Erased && d.Partitions > 0) { r.EraseResult = "Not run"; r.EraseDate = r.EraseTime = ""; } // used again since
                 return r;
             }
         } catch { }
-        return new Record { Key = KeyOf(d), Model = d.Model, Serial = d.Serial, Tb = d.Tb, Size = d.Size };
+        return new Record { Key = KeyOf(d), Model = d.Model, Serial = d.Serial, Tb = d.Tb, Size = d.Size, Link = Text_.Bus(d.Bus) };
     }
 
     static List<Disk> Query() {
@@ -409,7 +422,7 @@ partial class MainForm : Form {
         var old = new List<DriveCard>();
         object[,] rows = {
             { "WDC WD120EFGX-68", 12000000000000L, "DEMO0002", 4077L, 0, 0, "Passed", "Passed", 0 },
-            { "WDC WD120EFGX-68", 12000000000000L, "DEMO0003", 4077L, 0, 0, "Passed", "Passed", 0 },
+            { "WDC WD120EFGX-68", 12000000000000L, "DEMO0003", 4077L, 12, 0, "Passed", "Passed", 0 },
             { "ST10000NE0008-2PL103", 10000000000000L, "DEMO0004", 171L, 0, 0, "Passed", "Passed", 1 },
             { "ST8000VN004-2M2101", 8000000000000L, "DEMO0005", 19204L, 88, 6, "Failed", "Not run", 1 },
             { "WDC WD80EFZZ-68", 8000000000000L, "DEMO0006", 9120L, 0, 0, "Passed", "Passed", 7 } };
@@ -528,7 +541,7 @@ partial class MainForm : Form {
 
     // Never lets a failed reading interrupt the erase
     void CheckTemperature(DriveCard c) {
-        if (Smartctl() == null) return;
+        if (Smartctl() == null || !prefs.Heat) return;
         try {
             var t = Smart.Parse(SmartCall(c.Disk.Number, "-A -j", 15000)).Temp;
             if (t == null) return;
@@ -569,7 +582,7 @@ partial class MainForm : Form {
                 c.Progress((rate / 1e6).ToString("0") + " MB/s", "about " + Text_.Span(left) + " left",
                     Text_.Finish(DateTime.Now.Add(left)), Text_.Big(done) + " of " + Text_.Big(total), 2);
             });
-            c.Rec.Verified = covered; Save(c.Rec);
+            c.Rec.Verified = covered; c.Rec.CheckedDate = DateTime.Now.ToString("d MMM yyyy HH:mm"); c.Rec.Hidden = HiddenArea(c) ?? ""; Save(c.Rec);
             Log(c, "Checked " + covered.ToString("N0") + " bytes (" + Text_.Big(covered) + "): every one a zero, nothing was written");
         }, true);
     }
@@ -581,6 +594,7 @@ partial class MainForm : Form {
             Recheck(c.Disk);
             if (Smartctl() != null) try { ReadSmart(c); } catch (DriveChanged) { throw; } catch (Exception ex) { Log(c, ex.Message); }
             var hidden = HiddenArea(c);
+            c.Rec.Hidden = hidden ?? "";
             if (hidden != null) Log(c, "WARNING: the drive reports a " + hidden + ", so some sectors may be hidden from Windows and will not be erased");
             var start = DateTime.Now;
             c.Rec.EraseResult = "Failed"; c.Rec.EraseDate = start.ToString("d MMM yyyy HH:mm"); c.Rec.EraseTime = ""; Save(c.Rec);
@@ -641,7 +655,7 @@ partial class MainForm : Form {
     static string Explorer { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"); } }
     void SavePdf(string name, IList<Record> records) {
         var path = Path.Combine(root, "Exports", name + "_" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".pdf");
-        try { Pdf.Write(path, records); } catch (Exception ex) { Msg.Info(this, "Could not create the PDF: " + ex.Message); return; }
+        try { Pdf.Write(path, records, prefs.Who, prefs.Org); } catch (Exception ex) { Msg.Info(this, "Could not create the PDF: " + ex.Message); return; }
         if (demo) Msg.Info(this, "Saved " + path); else Process.Start(Explorer, "\"" + path + "\"");
     }
     public void Export(DriveCard c) { SavePdf("drive_" + c.Disk.Tb + "TB_" + Text_.Mask(c.Rec.Serial).Replace("*", ""), new[] { c.Rec }); }
@@ -683,6 +697,9 @@ partial class MainForm : Form {
             if (args.Contains("--demo-toast")) main.Shown += delegate { main.BeginInvoke((Action)delegate {
                 main.Pick(nth(1));
                 main.Detail_.Note.Pop("Erase finished", "Every sector zeroed and read back", Theme.Green, "check"); }); };
+            if (args.Contains("--demo-settings")) main.Shown += delegate { main.BeginInvoke((Action)delegate { main.SettingsWindow(); }); };
+            if (args.Contains("--demo-help")) main.Shown += delegate { main.BeginInvoke((Action)delegate {
+                var w = main.HelpWindow(); w.StartPosition = FormStartPosition.Manual; w.Location = new Point(0, 0); w.Show(); }); };
             if (args.Contains("--demo-listing")) main.Shown += delegate { main.BeginInvoke((Action)delegate { var w = main.ListingWindow(nth(1).Rec); w.StartPosition = FormStartPosition.Manual; w.Location = new Point(0, 0); w.Show(); }); };
             if (args.Contains("--demo-health")) main.Shown += delegate { main.BeginInvoke((Action)delegate { var w = main.HealthWindow(nth(0)); w.StartPosition = FormStartPosition.Manual; w.Location = new Point(0, 0); w.Show(); }); };
             if (args.Contains("--demo-confirm") || args.Contains("--demo-welcome")) main.Shown += delegate { main.BeginInvoke((Action)delegate {

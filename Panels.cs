@@ -125,6 +125,17 @@ class Detail : Panel {
         Check = new Btn("Check it is empty", Kind.Secondary, delegate { app.CheckEmpty(Card); }, "check");
         foreach (var b in new[] { Erase, Quick, Full, Stop }) b.Behind = () => Theme.Surface;
         foreach (var b in new[] { Erase, Quick, Full, Stop, Health, Report, Listing, ViewLog, Forget, Check }) Controls.Add(b);
+        var tip = new ToolTip { AutoPopDelay = 15000, InitialDelay = 450, ReshowDelay = 200 };
+        tip.SetToolTip(Quick, "Ask the drive to check itself, a couple of minutes. Nothing is written.");
+        tip.SetToolTip(Full, "Ask the drive to read its whole surface. Hours. Nothing is written.");
+        tip.SetToolTip(Erase, "Write zeros over every sector, then read the whole drive back. Hours. Cannot be undone.");
+        tip.SetToolTip(Stop, "Stop the job. A stopped erase counts as failed.");
+        tip.SetToolTip(Health, "Everything the drive reports about itself, attribute by attribute.");
+        tip.SetToolTip(Check, "Read the whole drive and confirm every sector is still zero. Writes nothing.");
+        tip.SetToolTip(Report, "A certificate of erasure for this drive, as a PDF.");
+        tip.SetToolTip(Listing, "Build an eBay title and description from this drive's readings.");
+        tip.SetToolTip(ViewLog, "Open the full activity log for this drive.");
+        tip.SetToolTip(Forget, "Delete what this PC saved about this drive. The drive itself is not touched.");
         Controls.Add(log); Controls.Add(Note);
     }
 
@@ -236,12 +247,20 @@ class Detail : Panel {
             Theme.Text(g, Facts(c), 12, false, Theme.Dim, new Rectangle(x, y, w, U(18)));
         }
         if (c.Step >= 0) Steps(g, x, hero.Y + U(112), Math.Min(w, U(336)), c.Step);
-        int wy = hero.Bottom - U(56) - U(32);
-        var warn = c.Busy ? "Do not unplug this drive or shut down the PC."
-            : c.Archived ? "Saved results only. Plug this drive in to test or erase it."
-            : "A full erase destroys everything on this drive, for good.";
-        Icons.Draw(g, c.Archived ? "plug" : "warn", new RectangleF(x, wy, U(15), U(15)), c.Archived ? Theme.Dim : Theme.Red);
-        Theme.Text(g, warn, 12, false, c.Archived ? Theme.Dim : Theme.Red, new Rectangle(x + U(21), wy - U(2), w - U(21), U(20)));
+        if (!c.Busy && c.Rec.Erased) {
+            int level = Safety.Of(c.Rec), sy = hero.Bottom - U(56) - U(52);
+            var mood = level == Safety.Clean ? Theme.Green : level == Safety.Risk ? Theme.Red : Theme.Amber;
+            Icons.Draw(g, level == Safety.Clean ? "shield" : "warn", new RectangleF(x, sy, U(17), U(17)), mood);
+            Theme.Text(g, Safety.Head(c.Rec), 14, true, mood, new Rectangle(x + U(24), sy - U(3), w - U(24), U(21)));
+            Theme.Text(g, Safety.Why(c.Rec), 11.5f, false, Theme.Dim, new Rectangle(x + U(24), sy + U(19), w - U(24), U(34)), TextFormatFlags.WordBreak);
+        } else {
+            int wy = hero.Bottom - U(56) - U(32);
+            var warn = c.Busy ? "Do not unplug this drive or shut down the PC."
+                : c.Archived ? "Saved results only. Plug this drive in to test or erase it."
+                : "A full erase destroys everything on this drive, for good.";
+            Icons.Draw(g, c.Archived ? "plug" : "warn", new RectangleF(x, wy, U(15), U(15)), c.Archived ? Theme.Dim : Theme.Red);
+            Theme.Text(g, warn, 12, false, c.Archived ? Theme.Dim : Theme.Red, new Rectangle(x + U(21), wy - U(2), w - U(21), U(20)));
+        }
     }
 
     static string Facts(DriveCard c) {

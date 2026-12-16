@@ -47,6 +47,7 @@ public class Record {
     public string TestType = "", TestResult = "Not run", TestDate = "";
     public string EraseResult = "Not run", EraseDate = "", EraseTime = "";
     public bool? Healthy;
+    public string Hidden = "", CheckedDate = "", Link = "";
     public long Verified; // bytes confirmed to read back as zeros
     public long? HoursFirst, Hours, Cycles, Temp, Reallocated, Pending, Uncorrectable;
 
@@ -67,6 +68,42 @@ public class Record {
     public bool Erased { get { return EraseResult == "Passed"; } }
 }
 
+// Whether everything that was ever on the drive has really gone.
+// Overwriting reaches every sector Windows can address. It cannot reach a sector the drive has
+// retired as bad, or an area hidden from Windows, so those are checked separately.
+public static class Safety {
+    public const int No = 0, Risk = 1, Clean = 2, Unknown = 3;
+
+    public static int Of(Record r) {
+        if (!r.Erased) return No;
+        if (r.Hidden != "") return Risk;
+        if (r.Reallocated == null && r.Healthy == null) return Unknown;
+        if ((r.Reallocated ?? 0) > 0 || (r.Pending ?? 0) > 0) return Risk;
+        return Clean;
+    }
+    public static string Head(Record r) {
+        switch (Of(r)) {
+            case Clean: return "Safe to pass on";
+            case Risk: return "Not fully cleared";
+            case Unknown: return "Cannot say for certain";
+            default: return r.EraseResult == "Failed" ? "Not erased: the erase failed" : "Not erased yet";
+        }
+    }
+    public static string Why(Record r) {
+        switch (Of(r)) {
+            case Clean:
+                return "Every sector that has ever held data was overwritten with zeros and read back. The drive reports no retired sectors and no hidden area, so nothing was left behind.";
+            case Risk:
+                if (r.Hidden != "") return "The drive reports a " + r.Hidden + ", an area hidden from Windows that overwriting cannot reach. If this drive held anything sensitive, destroy it instead of passing it on.";
+                return "This drive has retired " + Text_.V((r.Reallocated ?? 0) + (r.Pending ?? 0)) + " sector(s) as bad. Overwriting cannot reach a retired sector, so old data may still sit there. If this drive held anything sensitive, destroy it instead of passing it on.";
+            case Unknown:
+                return "The erase passed, but without SMART data there is no way to check whether this drive has retired any sectors. Install smartmontools and press Refresh drives, then run Check it is empty.";
+            default:
+                return "Until the drive has been erased and read back, assume everything that was on it is still there.";
+        }
+    }
+}
+
 public static class Text_ {
     public static string Mask(string serial) { return serial.Length < 4 ? "****" : "****" + serial.Substring(serial.Length - 4); }
     public static string V(long? n) { return n == null ? "-" : n.Value.ToString("N0"); }
@@ -83,8 +120,23 @@ public static class Text_ {
         return "finishes about " + when.ToString("HH:mm") + (days < 1 ? "" : days < 2 ? " tomorrow" : when.ToString(" on d MMM"));
     }
 
-    // Hard drives are normally rated to 60-70 C; warn well before that
-    public static int TempLevel(long? c) { return c >= 60 ? 2 : c >= 50 ? 1 : 0; }
+    // Hard drives are normally rated to 60-70 C, so the warnings start well before that
+    public static int Warm = 50, Hot = 60;
+    public static int TempLevel(long? c) { return c >= Hot ? 2 : c >= Warm ? 1 : 0; }
+
+    public const string Tool = "Drive Bosher 1.0";
+    public static string Maker(string model) {
+        var m = model.ToUpper();
+        if (m.StartsWith("WDC") || m.StartsWith("WD")) return "Western Digital";
+        if (m.StartsWith("ST")) return "Seagate";
+        if (m.StartsWith("HGST") || m.StartsWith("HUH") || m.StartsWith("HUS")) return "HGST";
+        if (m.StartsWith("TOSHIBA") || m.StartsWith("MG") || m.StartsWith("MD")) return "Toshiba";
+        if (m.StartsWith("SAMSUNG") || m.StartsWith("MZ")) return "Samsung";
+        if (m.Contains("CRUCIAL") || m.StartsWith("CT")) return "Crucial";
+        return "Not stated by the drive";
+    }
+    public static string Kind(Record r) { return r.Rpm == null ? "Not stated" : r.Rpm == 0 ? "Solid state drive (SSD)" : "Hard disk drive (HDD)"; }
+    public static string Bus(int bus) { return bus == 7 ? "USB" : bus == 11 ? "SATA" : bus == 17 ? "NVMe" : bus == 8 ? "RAID" : bus == 10 ? "SAS" : "Bus type " + bus; }
 
     public static string Name(Record r) {
         string m = r.Model.ToUpper();

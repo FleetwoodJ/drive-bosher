@@ -83,49 +83,120 @@ public static class Pdf {
         p.Text(Page.M + 14, y + 40, "METHOD", 7.5f, true, Grey);
         p.Text(Page.M + 14, y + 26, "One pass of zeros to every addressable sector, then a full read-back to confirm every byte is zero.", 8.5f, false, Ink);
         p.Text(Page.M + 14, y + 12, "LIMITS", 7.5f, true, Grey);
-        p.Text(Page.M + 14, y - 2 + 0, "Sectors the drive has remapped cannot be reached this way, and overwriting cannot guarantee a solid state drive.", 8.5f, false, Ink);
+        p.Text(Page.M + 14, y - 2, "Sectors the drive has retired cannot be reached this way, nor can an area hidden from Windows. Overwriting cannot sanitise an SSD.", 8.5f, false, Ink);
         p.Rule(Page.M, 92, Page.W - 2 * Page.M, Faint);
         p.Text(Page.M, 78, "Drive Bosher  ·  generated " + DateTime.Now.ToString("d MMM yyyy HH:mm", CultureInfo.InvariantCulture), 8, false, Grey);
         p.Right(Page.W - Page.M, 78, "Page " + number + " of " + of, 8, false, Grey);
-        p.Text(Page.M, 62, "This is a record of what this program did. It is not a certified erasure.", 8, false, Grey);
+        p.Text(Page.M, 62, "Issued by the operator named above using " + Text_.Tool + ". Drive Bosher is not an independently certified erasure tool.", 8, false, Grey);
     }
 
-    static Page Drive(Record r, int number, int of) {
-        var p = new Page();
-        Header(p, Text_.Mask(r.Serial));
-        var verdict = Verdict(r);
-        double y = Page.H - 120;
-        p.Badge(Page.M, y, verdict, Colour(verdict), White, 11);
-        p.Text(Page.M, y - 34, (Text_.Name(r) == "" ? r.Model : Text_.Name(r) + " " + r.Tb + "TB"), 21, true, Ink);
-        p.Text(Page.M, y - 52, r.Model + "   ·   serial " + Text_.Mask(r.Serial) + "   ·   " + r.Tb + " TB", 10, false, Grey);
-        y -= 86;
+    // A fingerprint of what the certificate says, so a changed copy can be told from the original
+    public static string Fingerprint(Record r) {
+        var text = string.Join("|", new[] { r.Model, r.Serial, r.Size.ToString(), r.TestType, r.TestResult, r.TestDate,
+            r.EraseResult, r.EraseDate, r.EraseTime, r.Verified.ToString(), r.CheckedDate, r.Hidden,
+            Text_.V(r.Reallocated), Text_.V(r.Pending), Text_.V(r.Hours), Verdict(r) });
+        using (var sha = System.Security.Cryptography.SHA256.Create()) {
+            var sum = sha.ComputeHash(Encoding.UTF8.GetBytes(text));
+            var hex = new StringBuilder();
+            for (int i = 0; i < 16; i++) hex.Append(sum[i].ToString("x2"));
+            return hex.ToString();
+        }
+    }
+    public static string Number_(Record r) {
+        var mark = Fingerprint(r).Substring(0, 6).ToUpper();
+        DateTime when;
+        var day = DateTime.TryParse(r.EraseDate, out when) ? when : DateTime.Now;
+        return "DB-" + day.ToString("yyyyMMdd") + "-" + mark;
+    }
 
-        Action<string> section = title => {
-            p.Text(Page.M, y, title, 8, true, Grey);
-            y -= 8; p.Rule(Page.M, y, Page.W - 2 * Page.M, Ink); y -= 20;
+    static Page Drive(Record r, int number, int of, string who, string org) {
+        var p = new Page();
+        var verdict = Verdict(r);
+        Header(p, r.Erased ? Number_(r) : "Not erased");
+        double y = Page.H - 118;
+        p.Text(Page.M, y, r.Erased ? "Certificate of Erasure" : "Drive report", 22, true, Ink);
+        p.Text(Page.M, y - 19, (Text_.Name(r) == "" ? r.Model : Text_.Name(r) + " " + r.Tb + "TB") + "   ·   serial " + r.Serial, 10.5f, false, Grey);
+        p.Badge(Page.W - Page.M - (Page.Width(verdict, 11, true) + 20), y - 4, verdict, Colour(verdict), White, 11);
+        y -= 48;
+
+        double colL = Page.M, colR = Page.M + 262, colW = 237, top = y;
+        Func<double, double, string, double> section = (x, at, title) => {
+            p.Text(x, at, title, 7.5f, true, Grey);
+            at -= 7; p.Rule(x, at, colW, Ink); return at - 17;
         };
-        Action<string, string, string> row = (k, v, rgb) => {
-            p.Text(Page.M + 2, y, k, 9.5f, false, Grey);
-            p.Right(Page.W - Page.M - 2, y, v == "" ? "Not recorded" : v, 9.5f, true, rgb);
-            y -= 9; p.Rule(Page.M, y, Page.W - 2 * Page.M, Faint); y -= 16;
+        Func<double, double, string, string, string, double> row = (x, at, k, v, rgb) => {
+            p.Text(x, at, k, 8.5f, false, Grey);
+            var val = v == "" ? "Not recorded" : v;
+            if (Page.Width(val, 8.5f, true) > colW - 84) p.Text(x, at - 11, val, 8.5f, true, rgb);
+            else p.Right(x + colW, at, val, 8.5f, true, rgb);
+            at -= Page.Width(val, 8.5f, true) > colW - 84 ? 20 : 8;
+            p.Rule(x, at, colW, Faint); return at - 14;
         };
-        section("WHAT WAS DONE");
-        row("SMART self-test", r.TestResult == "Not run" ? "Not run" : (r.TestType + " · " + r.TestResult).Trim(), r.TestResult == "Passed" ? Green : r.TestResult == "Failed" ? Red : Ink);
-        row("Test started", r.TestDate, Ink);
-        row("Full erase and read-back", r.EraseResult, r.EraseResult == "Passed" ? Green : r.EraseResult == "Failed" ? Red : Ink);
-        row("Erase started", r.EraseDate, Ink);
-        row("Time taken", r.EraseTime, Ink);
-        row("Read back as zeros", r.Verified > 0 ? r.Verified.ToString("N0") + " bytes  (" + Text_.Big(r.Verified) + ")" : "Nothing yet", r.Verified > 0 ? Green : Ink);
-        y -= 10;
-        section("DRIVE READINGS AT THE END");
-        row("Overall SMART health", r.Healthy == null ? "Not read" : r.Healthy.Value ? "Passed" : "FAILED", r.Healthy == false ? Red : r.Healthy == true ? Green : Ink);
-        row("Power-on hours", r.Hours != r.HoursFirst ? Text_.V(r.HoursFirst) + " at the start, " + Text_.V(r.Hours) + " now" : Dash(Text_.V(r.Hours)), Ink);
-        row("Power-on count", Dash(Text_.V(r.Cycles)), Ink);
-        row("Reallocated sectors", Dash(Text_.V(r.Reallocated)), r.Reallocated > 0 ? Amber : Ink);
-        row("Pending sectors", Dash(Text_.V(r.Pending)), r.Pending > 0 ? Red : Ink);
-        row("Reported uncorrectable errors", Dash(Text_.V(r.Uncorrectable)), r.Uncorrectable > 0 ? Amber : Ink);
-        Footer(p, number, of, y - 50);
+        double a = section(colL, top, "DEVICE");
+        a = row(colL, a, "Manufacturer", Text_.Maker(r.Model), Ink);
+        a = row(colL, a, "Model", r.Model, Ink);
+        a = row(colL, a, "Serial number", r.Serial, Ink);
+        a = row(colL, a, "Capacity", r.Tb + " TB" + (r.Size > 0 ? "  (" + r.Size.ToString("N0") + " bytes)" : ""), Ink);
+        a = row(colL, a, "Media type", Text_.Kind(r), Ink);
+        a = row(colL, a, "Interface", r.Link, Ink);
+        a -= 12;
+        a = section(colL, a, "DRIVE HEALTH WHEN FINISHED");
+        a = row(colL, a, "SMART overall", r.Healthy == null ? "Not read" : r.Healthy.Value ? "Passed" : "FAILED", r.Healthy == false ? Red : r.Healthy == true ? Green : Ink);
+        a = row(colL, a, "Retired (reallocated) sectors", Dash(Text_.V(r.Reallocated)), r.Reallocated > 0 ? Red : Green);
+        a = row(colL, a, "Pending sectors", Dash(Text_.V(r.Pending)), r.Pending > 0 ? Red : Green);
+        a = row(colL, a, "Hidden area reported", r.Hidden == "" ? "None found" : r.Hidden, r.Hidden == "" ? Green : Red);
+        a = row(colL, a, "Power-on hours", Dash(Text_.V(r.Hours)), Ink);
+
+        double b = section(colR, top, "ERASURE");
+        b = row(colR, b, "Method", "NIST SP 800-88 Clear", Ink);
+        b = row(colR, b, "Technique", "Single pass, zeros, every addressable sector", Ink);
+        b = row(colR, b, "Write passes", r.Erased ? "1" : "0", Ink);
+        b = row(colR, b, "Verification", r.Erased ? "Total: every sector read back" : "Not done", r.Erased ? Green : Ink);
+        b = row(colR, b, "Bytes confirmed zero", r.Verified > 0 ? r.Verified.ToString("N0") : "None", r.Verified > 0 ? Green : Ink);
+        b = row(colR, b, "Started", r.EraseDate, Ink);
+        b = row(colR, b, "Time taken", r.EraseTime, Ink);
+        b = row(colR, b, "Status", r.EraseResult == "Passed" ? "Completed" : r.EraseResult, r.EraseResult == "Passed" ? Green : r.EraseResult == "Failed" ? Red : Ink);
+        b = row(colR, b, "Re-checked since", r.CheckedDate == "" ? "Not since the erase" : r.CheckedDate, Ink);
+        b -= 12;
+        b = section(colR, b, "TEST AND TOOL");
+        b = row(colR, b, "SMART self-test", r.TestResult == "Not run" ? "Not run" : (r.TestType + " · " + r.TestResult).Trim(), r.TestResult == "Passed" ? Green : r.TestResult == "Failed" ? Red : Ink);
+        b = row(colR, b, "Test date", r.TestDate, Ink);
+        b = row(colR, b, "Tool used", Text_.Tool, Ink);
+        b = row(colR, b, "Digital identifier", Fingerprint(r), Ink);
+
+        y = Math.Min(a, b) - 10;
+        // The plain answer to the only question that matters
+        int level = Safety.Of(r);
+        var mood = level == Safety.Clean ? Green : level == Safety.Risk ? Red : Amber;
+        var lines = Wrap(Safety.Why(r), 440, 9);
+        double boxH = 34 + lines.Count * 12;
+        p.Fill(Page.M, y - boxH + 14, Page.W - 2 * Page.M, boxH, level == Safety.Clean ? "0.93 0.97 0.94" : level == Safety.Risk ? "0.99 0.93 0.93" : "0.99 0.96 0.90");
+        p.Text(Page.M + 14, y, Safety.Head(r).ToUpper(), 11, true, mood);
+        for (int i = 0; i < lines.Count; i++) p.Text(Page.M + 14, y - 16 - i * 12, lines[i], 9, false, Ink);
+        y -= boxH + 10;
+
+        // Somewhere to sign, because a certificate that nobody stands behind is worth nothing
+        p.Text(Page.M, y, r.Erased ? "ERASED BY" : "CHECKED BY", 7.5f, true, Grey);
+        p.Text(Page.M, y - 16, who == "" ? "" : who, 10, true, Ink);
+        p.Rule(Page.M, y - 22, 190, Ink);
+        p.Text(Page.M, y - 34, "Name and signature", 7.5f, false, Grey);
+        p.Text(Page.M + 262, y, "ORGANISATION", 7.5f, true, Grey);
+        p.Text(Page.M + 262, y - 16, org == "" ? "" : org, 10, true, Ink);
+        p.Rule(Page.M + 262, y - 22, 190, Ink);
+        p.Text(Page.M + 262, y - 34, "Date  " + (r.EraseDate == "" ? "" : r.EraseDate), 7.5f, false, Grey);
+        Footer(p, number, of, y - 112);
         return p;
+    }
+
+    static List<string> Wrap(string text, double width, float size) {
+        var outp = new List<string>(); var line = "";
+        foreach (var word in text.Split(' ')) {
+            var next = line == "" ? word : line + " " + word;
+            if (Page.Width(next, size, false) <= width) { line = next; continue; }
+            outp.Add(line); line = word;
+        }
+        if (line != "") outp.Add(line);
+        return outp;
     }
 
     static Page Summary(IList<Record> records, int of) {
@@ -144,7 +215,7 @@ public static class Pdf {
             if (y < 190) break;
             var verdict = Verdict(r);
             p.Text(Page.M + 2, y, (Text_.Name(r) == "" ? r.Model : Text_.Name(r) + " " + r.Tb + "TB"), 9.5f, true, Ink);
-            p.Text(Page.M + 232, y, Text_.Mask(r.Serial), 9.5f, false, Grey);
+            p.Text(Page.M + 232, y, r.Serial, 9.5f, false, Grey);
             p.Text(Page.M + 322, y, r.EraseDate == "" ? "Not erased" : r.EraseDate, 9.5f, false, Grey);
             p.Right(Page.W - Page.M - 2, y, verdict, 9.5f, true, Colour(verdict));
             y -= 10; p.Rule(Page.M, y, Page.W - 2 * Page.M, Faint); y -= 18;
@@ -153,12 +224,13 @@ public static class Pdf {
         return p;
     }
 
-    public static void Write(string path, IList<Record> records) {
+    public static void Write(string path, IList<Record> records) { Write(path, records, "", ""); }
+    public static void Write(string path, IList<Record> records, string who, string org) {
         if (records.Count == 0) throw new InvalidOperationException("There are no drives to report on.");
         var pages = new List<Page>();
         int of = records.Count + (records.Count > 1 ? 1 : 0);
         if (records.Count > 1) pages.Add(Summary(records, of));
-        for (int i = 0; i < records.Count; i++) pages.Add(Drive(records[i], pages.Count + 1, of));
+        for (int i = 0; i < records.Count; i++) pages.Add(Drive(records[i], pages.Count + 1, of, who, org));
 
         var latin = Encoding.GetEncoding(28591);
         var objects = new List<string> {

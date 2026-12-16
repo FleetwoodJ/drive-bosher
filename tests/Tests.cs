@@ -61,7 +61,12 @@ static class Tests {
         var one = Encoding.GetEncoding(28591).GetString(File.ReadAllBytes(pdf));
         Check(one.Contains("/Count 1") && !one.Contains("(Summary)"), "a single drive gets a single page");
         Check(one.Contains("Page 1 of 1") && raw.Contains("Page 3 of 3"), "pages are numbered");
-        Check(!raw.Contains("SERIAL-ABCD") && raw.Contains("****ABCD"), "PDF masks the serial");
+        // A certificate has to name the drive, so the full serial belongs on it
+        Check(raw.Contains("SERIAL-ABCD"), "the certificate carries the full serial number");
+        Check(raw.Contains("Certificate of Erasure") && raw.Contains("NIST SP 800-88 Clear") && raw.Contains("Drive Bosher 1.0"), "it names the method and the tool");
+        Check(Pdf.Number_(r).StartsWith("DB-") && Pdf.Fingerprint(r).Length == 32, "every certificate has a number and a fingerprint");
+        var changed = new Record { Model = r.Model, Serial = r.Serial, Size = r.Size, EraseResult = "Passed", TestResult = "Passed", Verified = 1 };
+        Check(Pdf.Fingerprint(changed) != Pdf.Fingerprint(r), "the fingerprint changes when the record does");
         Check(!raw.Contains("(?)") && !raw.Contains("?  "), "no character the PDF fonts cannot print");
         Check(Throws<InvalidOperationException>(() => Pdf.Write(pdf + ".x", new Record[0])), "empty export is refused");
 

@@ -163,6 +163,15 @@ static class Icons {
                 case "warn": line(new float[] { 12, 4, 21, 20, 3, 20, 12, 4 }); line(new float[] { 12, 10, 12, 14 }); g.FillEllipse(b, 11, 16, 2, 2); break;
                 case "check": line(new float[] { 5, 12.5f, 10, 17.5f, 19, 7 }); break;
                 case "cross": line(new float[] { 6.5f, 6.5f, 17.5f, 17.5f }); line(new float[] { 17.5f, 6.5f, 6.5f, 17.5f }); break;
+                case "shield": line(new float[] { 12, 3, 20, 6.5f, 20, 12, 12, 21, 4, 12, 4, 6.5f, 12, 3 }); line(new float[] { 8.5f, 11.8f, 11, 14.3f, 15.5f, 9.2f }); break;
+                case "gear":
+                    ring(12, 12, 3.4f); ring(12, 12, 7.4f);
+                    for (int i = 0; i < 6; i++) { double a = i * Math.PI / 3; g.DrawLine(p, 12 + 7.4f * (float)Math.Cos(a), 12 + 7.4f * (float)Math.Sin(a), 12 + 10f * (float)Math.Cos(a), 12 + 10f * (float)Math.Sin(a)); }
+                    break;
+                case "help":
+                    ring(12, 12, 8.8f);
+                    g.DrawArc(p, 8.4f, 6, 7.2f, 6.6f, 160, 230); line(new float[] { 12, 12.6f, 12, 15 }); g.FillEllipse(b, 11, 17, 2, 2);
+                    break;
                 case "plug": line(new float[] { 9, 3, 9, 8 }); line(new float[] { 15, 3, 15, 8 }); line(new float[] { 6, 8, 18, 8, 18, 12, 12, 17, 6, 12, 6, 8 }); line(new float[] { 12, 17, 12, 21 }); break;
             }
         }
@@ -529,5 +538,53 @@ class Scroller : Panel, IWheel {
         int track = Height - Theme.U(8), thumb = Math.Max(Theme.U(30), track * Height / inner.Height);
         int y = Theme.U(4) + (track - thumb) * offset / Math.Max(1, Max);
         Theme.Box(g, new RectangleF(BarX, y, Theme.U(5), thumb), 3, dragging || onBar ? Theme.Dim : Theme.Line);
+    }
+}
+
+// What the user has chosen, kept in a small text file next to the results
+class Prefs {
+    public bool Dark = true, Sound = true, Flash = true, Heat = true, HoldRestart = true;
+    public int Warm = 50, Hot = 60;
+    public string Who = "", Org = "";
+    string file;
+    public static Prefs Load(string path) {
+        var p = new Prefs { file = path };
+        try {
+            foreach (var line in File.ReadAllLines(path)) {
+                var bits = line.Split('=');
+                if (bits.Length != 2) continue;
+                var v = bits[1].Trim();
+                switch (bits[0].Trim()) {
+                    case "theme": p.Dark = v != "light"; break;
+                    case "sound": p.Sound = v == "on"; break;
+                    case "flash": p.Flash = v == "on"; break;
+                    case "heat": p.Heat = v == "on"; break;
+                    case "restart": p.HoldRestart = v == "hold"; break;
+                    case "warm": p.Warm = Number(v, 50, 30, 70); break;
+                    case "hot": p.Hot = Number(v, 60, 35, 80); break;
+                    case "who": p.Who = Clean(v); break;
+                    case "org": p.Org = Clean(v); break;
+                }
+            }
+        } catch { }
+        if (p.Hot <= p.Warm) p.Hot = Math.Min(80, p.Warm + 5);
+        Theme.Dark = p.Dark;
+        return p;
+    }
+    static string Clean(string s) {
+        var t = s.Trim();
+        return t.Length > 60 ? t.Substring(0, 60) : t;
+    }
+    static int Number(string s, int fallback, int low, int high) {
+        int n;
+        return int.TryParse(s, out n) && n >= low && n <= high ? n : fallback;
+    }
+    public void Save() {
+        Dark = Theme.Dark;
+        try {
+            File.WriteAllText(file, "theme=" + (Dark ? "dark" : "light") + "\nsound=" + (Sound ? "on" : "off") + "\nflash=" + (Flash ? "on" : "off")
+                + "\nheat=" + (Heat ? "on" : "off") + "\nrestart=" + (HoldRestart ? "hold" : "allow") + "\nwarm=" + Warm + "\nhot=" + Hot
+                + "\nwho=" + Clean(Who).Replace('\n', ' ') + "\norg=" + Clean(Org).Replace('\n', ' ') + "\n");
+        } catch { }
     }
 }

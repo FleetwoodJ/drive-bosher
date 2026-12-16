@@ -104,3 +104,96 @@ partial class MainForm {
         return f;
     }
 }
+
+partial class MainForm {
+    public void SettingsWindow() {
+        var f = new Sheet("Settings", 520, 580);
+        f.Heading("Settings", "These are remembered between sessions.", Theme.Accent, "gear");
+        var sound = new Check("Play a sound when a job finishes") { Left = Theme.U(26), Top = Theme.U(104), Checked = prefs.Sound };
+        var flash = new Check("Flash the taskbar button when a job finishes") { Left = Theme.U(26), Top = Theme.U(140), Checked = prefs.Flash };
+        var hold = new Check("Stop Windows restarting while a job is running") { Left = Theme.U(26), Top = Theme.U(176), Checked = prefs.HoldRestart };
+        var heat = new Check("Watch the temperature during an erase") { Left = Theme.U(26), Top = Theme.U(212), Checked = prefs.Heat };
+        foreach (var c in new[] { sound, flash, hold, heat }) f.Controls.Add(c);
+        f.Say("Warm at", 50, 258, 70, 22, Theme.Dim);
+        var warm = new Field(112, 250, 66, 38); warm.Box.Text = prefs.Warm.ToString();
+        f.Say("°C,   hot at", 188, 258, 90, 22, Theme.Dim);
+        var hot = new Field(280, 250, 66, 38); hot.Box.Text = prefs.Hot.ToString();
+        f.Say("°C", 356, 258, 40, 22, Theme.Dim);
+        f.Controls.Add(warm); f.Controls.Add(hot);
+        EventHandler usable = delegate { warm.Enabled = hot.Enabled = heat.Checked; };
+        heat.CheckedChanged += usable; usable(null, null);
+        f.Say(Theme.Spaced("FOR THE CERTIFICATE"), 26, 312, 440, 20, Theme.Dim, 10.5f, true);
+        f.Say("Your name", 26, 342, 200, 20, Theme.Dim, 12);
+        var who = new Field(26, 364, 448, 40); who.Box.Text = prefs.Who; who.Box.MaxLength = 60;
+        f.Say("Organisation", 26, 414, 200, 20, Theme.Dim, 12);
+        var org = new Field(26, 436, 448, 40); org.Box.Text = prefs.Org; org.Box.MaxLength = 60;
+        f.Controls.Add(who); f.Controls.Add(org);
+        f.Say("Printed on the certificate, with a line to sign.", 26, 486, 450, 22, Theme.Dim, 12);
+        if (demo) { f.StartPosition = FormStartPosition.Manual; f.Location = new Point(0, 0); }
+        var save = new Btn("Save", Kind.Primary) { DialogResult = DialogResult.OK };
+        var cancel = new Btn("Cancel") { DialogResult = DialogResult.Cancel };
+        f.Footer(cancel, save); f.CancelButton = cancel; f.AcceptButton = save;
+        using (f) {
+            if (f.ShowDialog(this) != DialogResult.OK) return;
+            int w, h;
+            prefs.Sound = sound.Checked; prefs.Flash = flash.Checked; prefs.HoldRestart = hold.Checked; prefs.Heat = heat.Checked;
+            if (int.TryParse(warm.Box.Text.Trim(), out w) && w >= 30 && w <= 70) prefs.Warm = w;
+            if (int.TryParse(hot.Box.Text.Trim(), out h) && h >= 35 && h <= 80 && h > prefs.Warm) prefs.Hot = h;
+            prefs.Who = who.Box.Text.Trim(); prefs.Org = org.Box.Text.Trim();
+            Text_.Warm = prefs.Warm; Text_.Hot = prefs.Hot;
+            if (!demo) prefs.Save();
+            Changed(Current);
+        }
+    }
+
+    static readonly string[,] HelpText = {
+        { "Quick SMART test", "Asks the drive to check itself for a couple of minutes. Nothing is written or changed. A quick way to spot a drive that is already failing." },
+        { "Full SMART test", "The same thing, but the drive reads its whole surface. Hours on a big drive. This is the test worth quoting in a listing." },
+        { "Full erase", "Removes the partitions, writes zeros to every sector the drive will let Windows reach, then reads the whole drive back and checks every byte is zero. Hours. It cannot be undone." },
+        { "Check it is empty", "Reads the whole drive and confirms every sector is still zero. Writes nothing. Use it on a drive you erased weeks ago, or one another tool erased, before you let it go." },
+        { "Health details", "Everything the drive reports about itself: temperature, hours, and every SMART attribute, like CrystalDiskInfo." },
+        { "PDF report", "A one page record of what was done to this drive and what it reported, with the serial number masked. Export all makes one file for every drive, with a summary at the front." },
+        { "Write listing", "Builds an eBay title and description from the drive's own readings. Only offered once a drive has passed a test." },
+        { "Open log", "The full activity log for this drive, as a text file." },
+        { "Active and Archive", "Active is what is plugged in now. Archive is every drive you have worked on before, in folders by the day you erased it. Archived drives keep their report, listing and log." },
+        { "Remove from archive", "Deletes what this PC saved about a drive: its results and its log. The drive is never touched, and PDFs you have already exported are kept." },
+        { "Safe to pass on", "Shown once a drive has been erased. It means the read-back confirmed every sector is zero, and the drive reports no retired sectors and no hidden area, so there is nowhere data could be hiding." },
+        { "Not fully cleared", "The erase worked, but this drive has retired some sectors as bad, or hides an area from Windows. No overwriting tool can reach those. If the drive held anything sensitive, destroy it rather than pass it on." },
+        { "If the drive held sensitive data", "Overwriting is the right method for a healthy hard drive and this app proves it worked. For a drive that is not fully cleared, or anything you cannot afford to get wrong, destroy the drive. Overwriting cannot be trusted on an SSD at all." } };
+
+    public Sheet HelpWindow() {
+        var f = new Sheet("What the buttons do", 620, 660);
+        f.Heading("What the buttons do", "A plain English guide to every action.", Theme.Accent, "help");
+        var lines = new List<KeyValuePair<bool, string>>();
+        using (var g = CreateGraphics())
+            for (int i = 0; i < HelpText.GetLength(0); i++) {
+                lines.Add(new KeyValuePair<bool, string>(true, HelpText[i, 0]));
+                foreach (var line in Wrap(g, HelpText[i, 1], Theme.U(528), 12.5f)) lines.Add(new KeyValuePair<bool, string>(false, line));
+                lines.Add(new KeyValuePair<bool, string>(false, ""));
+            }
+        var list = new ScrollList { RowHeight = Theme.U(20), BackColor = Theme.Surface };
+        list.SetBounds(Theme.U(26), Theme.U(116), Theme.U(568), Theme.U(20) * 22);
+        list.Count = delegate { return lines.Count; };
+        list.Row = delegate(Graphics g, int i, Rectangle r) {
+            var row = lines[i];
+            Theme.Text(g, row.Value, row.Key ? 13 : 12.5f, row.Key, row.Key ? Theme.Fg : Theme.Dim,
+                new Rectangle(r.X + Theme.U(16), r.Y, r.Width - Theme.U(22), r.Height), TextFormatFlags.VerticalCenter);
+        };
+        var frame = new Plate(26, 104, 568, 20 * 23, Theme.Surface, (g, p) => Theme.Card(g, new Rectangle(0, 0, p.Width - 1, p.Height - 1), 14));
+        f.Controls.Add(list); f.Controls.Add(frame); list.BringToFront();
+        var ok = new Btn("Close", Kind.Primary) { DialogResult = DialogResult.OK };
+        f.Footer(ok); f.AcceptButton = ok; f.CancelButton = ok;
+        return f;
+    }
+    // Breaks a paragraph into lines that fit the width
+    static List<string> Wrap(Graphics g, string text, int width, float size) {
+        var outp = new List<string>(); var line = "";
+        foreach (var word in text.Split(' ')) {
+            var next = line == "" ? word : line + " " + word;
+            if (Theme.Width(g, next, size, false) <= width) { line = next; continue; }
+            outp.Add(line); line = word;
+        }
+        if (line != "") outp.Add(line);
+        return outp;
+    }
+}
