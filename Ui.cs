@@ -34,12 +34,26 @@ static class Theme {
         return Color.FromArgb((int)(over.R + (c.R - over.R) * a), (int)(over.G + (c.G - over.G) * a), (int)(over.B + (c.B - over.B) * a));
     }
 
-    public static Font Font(float px, bool bold = false) { return new Font(bold ? "Segoe UI Semibold" : "Segoe UI", px * K, bold ? FontStyle.Bold : FontStyle.Regular, GraphicsUnit.Pixel); }
+    static readonly Dictionary<long, Font> fonts = new Dictionary<long, Font>();
+    // Painting asks for the same handful of fonts many times a second, so they are made once and kept
+    public static Font Font(float px, bool bold = false) {
+        long key = (long)Math.Round(px * 100) * 2 + (bold ? 1 : 0);
+        Font f;
+        if (fonts.TryGetValue(key, out f)) return f;
+        f = new Font(bold ? "Segoe UI Semibold" : "Segoe UI", px * K, bold ? FontStyle.Bold : FontStyle.Regular, GraphicsUnit.Pixel);
+        fonts[key] = f; return f;
+    }
+    // The cache is keyed on size, so a scale change has to clear it
+    public static void Rescale(float scale) {
+        K = scale;
+        foreach (var f in fonts.Values) f.Dispose();
+        fonts.Clear();
+    }
     public static void Text(Graphics g, string s, float px, bool bold, Color colour, Rectangle r, TextFormatFlags flags = TextFormatFlags.Left) {
-        using (var f = Font(px, bold)) TextRenderer.DrawText(g, s, f, r, colour, flags | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+        TextRenderer.DrawText(g, s, Font(px, bold), r, colour, flags | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
     }
     public static int Width(Graphics g, string s, float px, bool bold) {
-        using (var f = Font(px, bold)) return TextRenderer.MeasureText(g, s, f, new Size(int.MaxValue, int.MaxValue), TextFormatFlags.NoPrefix).Width;
+        return TextRenderer.MeasureText(g, s, Font(px, bold), new Size(int.MaxValue, int.MaxValue), TextFormatFlags.NoPrefix).Width;
     }
     // Letter spacing for the small capital labels, which GDI cannot do on its own
     public static string Spaced(string s) { return string.Join("\u2009", s.ToCharArray().Select(c => c.ToString()).ToArray()); }
@@ -360,7 +374,7 @@ class Sheet : Form {
 
     // Themed replacement for MessageBox
     public static Sheet Message(string text, string title, Color colour, string icon, bool ask) {
-        int h; using (var f = Theme.Font(13)) h = (int)Math.Ceiling(TextRenderer.MeasureText(text, f, new Size(Theme.U(404), 0), TextFormatFlags.WordBreak).Height / Theme.K);
+        int h = (int)Math.Ceiling(TextRenderer.MeasureText(text, Theme.Font(13), new Size(Theme.U(404), 0), TextFormatFlags.WordBreak).Height / Theme.K);
         var s = new Sheet("Drive Bosher", 460, 92 + Math.Max(24, h) + 104);
         s.Heading(title, "Drive Bosher", colour, icon);
         s.Say(text, 24, 98, 404, h + 14);
@@ -482,6 +496,7 @@ class Wheels : IMessageFilter {
         int l = unchecked((int)(long)m.LParam);
         var at = new Point(unchecked((short)(l & 0xFFFF)), unchecked((short)((l >> 16) & 0xFFFF)));
         int delta = unchecked((short)((long)m.WParam >> 16));
+        try {
         foreach (Form f in Application.OpenForms) {
             if (!f.Visible || !f.Bounds.Contains(at)) continue;
             Control c = f, below;
@@ -491,6 +506,7 @@ class Wheels : IMessageFilter {
             ((IWheel)c).Wheel(delta);
             return true;
         }
+        } catch (Exception) { } // a form closing mid-scroll is not worth a crash
         return false;
     }
 }
@@ -572,8 +588,9 @@ class Prefs {
         Theme.Dark = p.Dark;
         return p;
     }
+    // Newlines and equals signs would break the file back open as different settings
     static string Clean(string s) {
-        var t = s.Trim();
+        var t = (s ?? "").Replace('\r', ' ').Replace('\n', ' ').Replace('=', ' ').Trim();
         return t.Length > 60 ? t.Substring(0, 60) : t;
     }
     static int Number(string s, int fallback, int low, int high) {
@@ -585,7 +602,7 @@ class Prefs {
         try {
             File.WriteAllText(file, "theme=" + (Dark ? "dark" : "light") + "\nsound=" + (Sound ? "on" : "off") + "\nflash=" + (Flash ? "on" : "off")
                 + "\nheat=" + (Heat ? "on" : "off") + "\nrestart=" + (HoldRestart ? "hold" : "allow") + "\nwarm=" + Warm + "\nhot=" + Hot
-                + "\nwho=" + Clean(Who).Replace('\n', ' ') + "\norg=" + Clean(Org).Replace('\n', ' ') + "\n");
+                + "\nwho=" + Clean(Who) + "\norg=" + Clean(Org) + "\n");
         } catch { }
     }
 }

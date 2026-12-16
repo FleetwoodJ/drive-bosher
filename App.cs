@@ -705,7 +705,7 @@ partial class MainForm : Form {
         Theme.Scale();
         Motion.Still = args.Contains("--still");
         float scale;
-        foreach (var x in args) if (x.StartsWith("--scale=") && float.TryParse(x.Substring(8), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out scale) && scale >= .5f && scale <= 4f) Theme.K = scale;
+        foreach (var x in args) if (x.StartsWith("--scale=") && float.TryParse(x.Substring(8), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out scale) && scale >= .5f && scale <= 4f) Theme.Rescale(scale);
         if (!demo && !new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator)) {
             try { Process.Start(new ProcessStartInfo(Application.ExecutablePath) { UseShellExecute = true, Verb = "runas" }); }
             catch { Msg.Info(null, "Drive Bosher needs to run as administrator.", "Administrator needed"); }
