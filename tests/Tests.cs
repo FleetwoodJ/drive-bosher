@@ -27,6 +27,18 @@ static class Tests {
         Check(Health.Parse(Json("x")).Writes == "1.02 TB", "host writes converted");
         Check(Health.Parse("{}").Status == "Unknown", "no data is Unknown, not Good");
 
+        Check(Text_.TempLevel(null) == 0 && Text_.TempLevel(49) == 0 && Text_.TempLevel(50) == 1 && Text_.TempLevel(60) == 2, "temperature warning levels");
+
+        Console.WriteLine("Restart blocking and theme");
+        var form = new MainForm(true); var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        typeof(MainForm).GetField("running", flags).SetValue(form, 1);
+        var message = new object[] { System.Windows.Forms.Message.Create(form.Handle, 0x11, IntPtr.Zero, IntPtr.Zero) };
+        ((System.Windows.Forms.Message)message[0]).ToString();
+        typeof(MainForm).GetMethod("WndProc", flags).Invoke(form, message);
+        Check(((System.Windows.Forms.Message)message[0]).Result == IntPtr.Zero, "Windows restart is refused while a job runs");
+        var file = "/tmp/db-theme.txt"; Theme.Dark = false; Theme.Save(file); Theme.Dark = true; Theme.Load(file);
+        Check(!Theme.Dark, "light or dark choice is remembered"); Theme.Dark = true;
+
         Console.WriteLine("Results, listing and report");
         var r = new Record { Tb = 10 }; r.Apply(s); r.TestType = "Full"; r.TestResult = "Passed"; r.EraseResult = "Passed";
         Check(Pdf.Verdict(r) == "PASS", "tested and erased is PASS");

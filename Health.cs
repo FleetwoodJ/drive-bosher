@@ -62,40 +62,49 @@ public class Health {
     }
 
     public Form Window(string title, string bus, string letters) {
-        var f = new Form { Text = "Health - " + title, ClientSize = new Size(880, 660), MinimumSize = new Size(700, 500), StartPosition = FormStartPosition.CenterParent, BackColor = Ui.Bg, ForeColor = Ui.Fg, Font = new Font("Segoe UI", 9f) };
-        var head = new Panel { Dock = DockStyle.Top, Height = 290 };
-        Color c = Status == "Good" ? Ui.Green : Status == "Caution" ? Ui.Amber : Status == "Bad" ? Ui.Red : Ui.Dim;
-        head.Controls.Add(new Label { Text = title, Left = 16, Top = 10, AutoSize = true, Font = new Font("Segoe UI", 14f, FontStyle.Bold) });
+        var f = new Sheet("Health - " + title, 900, 690) { BackColor = Theme.Surface };
+        Color c = Status == "Good" ? Theme.Green : Status == "Caution" ? Theme.Amber : Status == "Bad" ? Theme.Red : Theme.Dim;
+        f.Heading(title, "Drive health, read from SMART", c, Status == "Good" ? "\u2713" : Status == "Unknown" ? "?" : "!");
         Action<string, string, int, Color> tile = (k, v, x, col) => {
-            var p = new Panel { Left = x, Top = 46, Width = 200, Height = 62, BackColor = Ui.Card };
-            p.Controls.Add(new Label { Text = k, Left = 10, Top = 6, AutoSize = true, ForeColor = Ui.Dim });
-            p.Controls.Add(new Label { Text = v, Left = 10, Top = 27, AutoSize = true, ForeColor = col, Font = new Font("Segoe UI", 15f, FontStyle.Bold) });
-            head.Controls.Add(p);
+            var p = new Panel { Left = x, Top = 90, Width = 207, Height = 66, BackColor = Theme.Surface };
+            p.Paint += delegate(object s, PaintEventArgs e) {
+                Theme.Box(e.Graphics, new RectangleF(0.5f, 0.5f, p.Width - 1.5f, p.Height - 1.5f), 10, Theme.Raised, Theme.Line);
+                using (var small = Theme.Font(12)) TextRenderer.DrawText(e.Graphics, k, small, new Point(11, 9), Theme.Dim);
+                using (var big = Theme.Font(21, true)) TextRenderer.DrawText(e.Graphics, v, big, new Point(9, 30), col);
+            };
+            f.Controls.Add(p);
         };
-        tile("Overall health status", Status, 16, c); tile("Temperature", Temp, 228, Ui.Fg);
-        tile("Power on hours", Hours, 440, Ui.Fg); tile("Power on count", Cycles, 652, Ui.Fg);
+        tile("Overall health", Status, 24, c); tile("Temperature", Temp, 239, Theme.Fg);
+        tile("Power on hours", Hours, 454, Theme.Fg); tile("Power on count", Cycles, 669, Theme.Fg);
         var masked = Text_.Mask(Serial);
-        TextBox serialBox = null;
-        Func<string, string, int, int, TextBox> field = (k, v, x, y) => {
-            head.Controls.Add(new Label { Text = k, Left = x, Top = y, Width = 110, ForeColor = Ui.Dim });
-            var t = new TextBox { Text = v, Left = x + 115, Top = y - 2, Width = 305, ReadOnly = true, BorderStyle = BorderStyle.FixedSingle, BackColor = Ui.Card, ForeColor = Ui.Fg };
-            head.Controls.Add(t); return t;
+        Func<string, string, int, int, Label> field = (k, v, x, y) => {
+            f.Say(k, x, y, 120, 20, Theme.Dim);
+            return f.Say(v, x + 124, y, 300, 20);
         };
-        field("Firmware", Firmware, 16, 124); serialBox = field("Serial number", masked, 16, 152);
-        field("Interface", bus, 16, 180); field("Transfer mode", Speed, 16, 208); field("Drive letter", letters.Trim() == "" ? "None" : letters.Trim(), 16, 236);
-        field("Standard", Standard, 444, 124); field("Features", Features, 444, 152); field("Total host reads", Reads, 444, 180);
-        field("Total host writes", Writes, 444, 208); field("Rotation rate", Rotation, 444, 236);
-        var show = new CheckBox { Text = "Show full serial number", Left = 131, Top = 262, AutoSize = true };
-        show.CheckedChanged += delegate { serialBox.Text = show.Checked ? Serial : masked; };
-        head.Controls.Add(show);
-        var list = new ListView { Dock = DockStyle.Fill, View = View.Details, FullRowSelect = true, BackColor = Ui.Card, ForeColor = Ui.Fg };
-        string[] cols = { "Status", "ID", "Attribute", "Current", "Worst", "Threshold", "Raw value" }; int[] widths = { 70, 45, 320, 70, 70, 80, 150 };
-        for (int i = 0; i < cols.Length; i++) list.Columns.Add(cols[i], widths[i]);
+        field("Firmware", Firmware, 24, 172); var serial = field("Serial number", masked, 24, 198);
+        field("Interface", bus, 24, 224); field("Transfer mode", Speed, 24, 250); field("Drive letter", letters.Trim() == "" ? "None" : letters.Trim(), 24, 276);
+        field("Standard", Standard, 454, 172); field("Features", Features, 454, 198); field("Total host reads", Reads, 454, 224);
+        field("Total host writes", Writes, 454, 250); field("Rotation rate", Rotation, 454, 276);
+        var show = new Check("Show full serial number") { Left = 24, Top = 302 };
+        show.CheckedChanged += delegate { serial.Text = show.Checked ? Serial : masked; };
+        f.Controls.Add(show);
+
+        var grid = new DataGridView { Left = 24, Top = 338, Width = 852, Height = 328, ReadOnly = true, AllowUserToAddRows = false, AllowUserToDeleteRows = false, AllowUserToResizeRows = false,
+            RowHeadersVisible = false, SelectionMode = DataGridViewSelectionMode.FullRowSelect, BorderStyle = BorderStyle.None, CellBorderStyle = DataGridViewCellBorderStyle.SingleHorizontal,
+            EnableHeadersVisualStyles = false, ColumnHeadersBorderStyle = DataGridViewHeaderBorderStyle.None, ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.DisableResizing,
+            ColumnHeadersHeight = 32, BackgroundColor = Theme.Surface, GridColor = Theme.Line, MultiSelect = false };
+        grid.RowTemplate.Height = 26;
+        var cell = grid.DefaultCellStyle; cell.BackColor = cell.SelectionBackColor = Theme.Surface; cell.ForeColor = cell.SelectionForeColor = Theme.Fg; cell.Font = Theme.Font(12.5f);
+        var header = grid.ColumnHeadersDefaultCellStyle; header.BackColor = header.SelectionBackColor = Theme.Raised; header.ForeColor = header.SelectionForeColor = Theme.Dim; header.Font = Theme.Font(12, true);
+        string[] cols = { "Status", "ID", "Attribute", "Current", "Worst", "Threshold", "Raw value" }; int[] widths = { 80, 50, 300, 80, 70, 90, 160 };
+        for (int i = 0; i < cols.Length; i++) grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = cols[i], Width = widths[i], SortMode = DataGridViewColumnSortMode.NotSortable });
         foreach (var a in Attributes) {
-            var it = new ListViewItem(a);
-            if (a[0] != "Good") it.ForeColor = a[0] == "Bad" ? Ui.Red : Ui.Amber;
-            list.Items.Add(it);
+            var row = grid.Rows[grid.Rows.Add((object[])a)];
+            var col = a[0] == "Bad" ? Theme.Red : a[0] == "Caution" ? Theme.Amber : Theme.Green;
+            row.Cells[0].Style.ForeColor = row.Cells[0].Style.SelectionForeColor = col;
         }
-        f.Controls.Add(list); f.Controls.Add(head); return f;
+        grid.HandleCreated += delegate { Theme.ScrollBars(grid); };
+        grid.DataBindingComplete += delegate { grid.ClearSelection(); };
+        f.Controls.Add(grid); return f;
     }
 }

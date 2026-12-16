@@ -70,6 +70,9 @@ public static class Text_ {
     public static string Mask(string serial) { return serial.Length < 4 ? "****" : "****" + serial.Substring(serial.Length - 4); }
     public static string V(long? n) { return n == null ? "-" : n.Value.ToString("N0"); }
 
+    // Hard drives are normally rated to 60-70 C; warn well before that
+    public static int TempLevel(long? c) { return c >= 60 ? 2 : c >= 50 ? 1 : 0; }
+
     public static string Name(Record r) {
         string m = r.Model.ToUpper();
         if (m.StartsWith("ST") && m.Contains("000NE")) return "Seagate IronWolf Pro";
