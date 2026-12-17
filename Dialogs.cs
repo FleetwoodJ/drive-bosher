@@ -122,17 +122,17 @@ partial class MainForm {
     public Form ListingWindow(Record r) {
         var f = new Sheet("eBay listing", 920, 852);
         f.Heading("eBay listing", "Built from this drive's readings. Edit anything before you copy it.", Theme.Accent, "tag");
-        var count = f.Say(Theme.Spaced("TITLE") + "   (" + Text_.Title(r).Length + " of 80)", 26, 100, 400, 20, Theme.Dim, 11, true);
-        var title = new Field(26, 122, 868, 42); title.Box.MaxLength = 80;
-        f.Say(Theme.Spaced("EXTRAS") + "   (included items, condition)", 26, 176, 500, 20, Theme.Dim, 11, true);
-        var extras = new Field(26, 198, 868, 48);
-        f.Say(Theme.Spaced("DESCRIPTION"), 26, 262, 300, 20, Theme.Dim, 11, true);
-        var desc = new Field(26, 284, 430, 330, true);
-        f.Say(Theme.Spaced("ITEM SPECIFICS"), 478, 262, 300, 20, Theme.Dim, 11, true);
+        var count = f.Say(Theme.Spaced("TITLE") + "   (" + Text_.Title(r).Length + " of 80)", 24, 100, 400, 20, Theme.Dim, 11, true);
+        var title = new Field(24, 122, 872, 42); title.Box.MaxLength = 80;
+        f.Say(Theme.Spaced("EXTRAS") + "   (included items, condition)", 24, 176, 500, 20, Theme.Dim, 11, true);
+        var extras = new Field(24, 198, 872, 48);
+        f.Say(Theme.Spaced("DESCRIPTION"), 24, 262, 300, 20, Theme.Dim, 11, true);
+        var desc = new Field(24, 284, 430, 342, true);
+        f.Say(Theme.Spaced("ITEM SPECIFICS"), 466, 262, 300, 20, Theme.Dim, 11, true);
         foreach (var c in new Control[] { title, extras, desc }) f.Controls.Add(c);
 
         var rows = Text_.Specifics(r);
-        f.Controls.Add(new Plate(478, 284, 416, 330, Theme.Surface, (g, p) => {
+        f.Controls.Add(new Plate(466, 284, 430, 342, Theme.Surface, (g, p) => {
             Theme.Box(g, new RectangleF(.5f, .5f, p.Width - 1.5f, p.Height - 1.5f), 11, Theme.Raised, Theme.Line);
             for (int i = 0; i < rows.Count; i++) {
                 int y = Theme.U(10 + i * 18);
@@ -141,22 +141,22 @@ partial class MainForm {
                     rows[i][1] == "" ? Theme.Amber : Theme.Fg, new Rectangle(Theme.U(200), y, Theme.U(202), Theme.U(18)));
             }
         }));
-        f.Controls.Add(new Plate(26, 630, 868, 54, Theme.Surface, (g, p) => {
+        f.Controls.Add(new Plate(24, 642, 872, 54, Theme.Surface, (g, p) => {
             Theme.Box(g, new RectangleF(.5f, .5f, p.Width - 1.5f, p.Height - 1.5f), 11, Theme.Tint(Theme.Accent, Theme.Surface, .07), Theme.Line);
             Icons.Draw(g, "download", new RectangleF(Theme.U(16), Theme.U(18), Theme.U(18), Theme.U(18)), Theme.Accent);
             Theme.Text(g, Theme.Spaced("POSTAGE"), 10.5f, true, Theme.Dim, new Rectangle(Theme.U(44), Theme.U(10), Theme.U(400), Theme.U(18)));
             Theme.Text(g, Text_.Postage(r), 12.5f, true, Theme.Fg, new Rectangle(Theme.U(44), Theme.U(28), Theme.U(700), Theme.U(20)));
         }));
 
-        f.Say(Theme.Spaced("YOUR PRICE"), 26, 696, 170, 20, Theme.Dim, 11, true);
-        var price = new Field(26, 718, 160, 42); price.Box.Text = r.Price;
-        f.Say(Theme.Spaced("COUNTRY OF MANUFACTURE"), 210, 696, 300, 20, Theme.Dim, 11, true);
-        var country = new Field(210, 718, 240, 42); country.Box.Text = r.Country == "" ? Seen(r) : r.Country; country.Box.MaxLength = 40;
-        f.Say(Theme.Spaced("QUANTITY"), 470, 696, 200, 20, Theme.Dim, 11, true);
-        var many = new Field(470, 718, 80, 42); many.Box.Text = Math.Max(1, r.Quantity).ToString(); many.Box.MaxLength = 2;
+        f.Say(Theme.Spaced("YOUR PRICE"), 24, 708, 170, 20, Theme.Dim, 11, true);
+        var price = new Field(24, 730, 160, 42); price.Box.Text = r.Price;
+        f.Say(Theme.Spaced("COUNTRY OF MANUFACTURE"), 208, 708, 250, 20, Theme.Dim, 11, true);
+        var country = new Field(208, 730, 240, 42); country.Box.Text = r.Country == "" ? Seen(r) : r.Country; country.Box.MaxLength = 40;
+        f.Say(Theme.Spaced("QUANTITY"), 472, 708, 120, 20, Theme.Dim, 11, true);
+        var many = new Field(472, 730, 80, 42); many.Box.Text = Math.Max(1, r.Quantity).ToString(); many.Box.MaxLength = 2;
         f.Controls.Add(price); f.Controls.Add(country); f.Controls.Add(many);
         var seen = Before(r);
-        var hint = f.Say(seen, 566, 730, 330, 20, Theme.Dim, 11.5f);
+        var hint = f.Say(seen, 568, 742, 328, 20, Theme.Dim, 11.5f);
 
         Action build = delegate {
             int n; r.Quantity = int.TryParse(many.Box.Text.Trim(), out n) && n >= 1 && n <= 20 ? n : 1;
@@ -225,10 +225,10 @@ partial class MainForm {
     public void SettingsWindow() {
         var f = new Sheet("Settings", 520, 580);
         f.Heading("Settings", "These are remembered between sessions.", Theme.Accent, "gear");
-        var sound = new Check("Play a sound when a job finishes") { Left = Theme.U(26), Top = Theme.U(104), Checked = prefs.Sound };
-        var flash = new Check("Flash the taskbar button when a job finishes") { Left = Theme.U(26), Top = Theme.U(140), Checked = prefs.Flash };
-        var hold = new Check("Stop Windows restarting while a job is running") { Left = Theme.U(26), Top = Theme.U(176), Checked = prefs.HoldRestart };
-        var heat = new Check("Watch the temperature during an erase") { Left = Theme.U(26), Top = Theme.U(212), Checked = prefs.Heat };
+        var sound = new Check("Play a sound when a job finishes") { Left = Theme.U(24), Top = Theme.U(104), Checked = prefs.Sound };
+        var flash = new Check("Flash the taskbar button when a job finishes") { Left = Theme.U(24), Top = Theme.U(140), Checked = prefs.Flash };
+        var hold = new Check("Stop Windows restarting while a job is running") { Left = Theme.U(24), Top = Theme.U(176), Checked = prefs.HoldRestart };
+        var heat = new Check("Watch the temperature during an erase") { Left = Theme.U(24), Top = Theme.U(212), Checked = prefs.Heat };
         foreach (var c in new[] { sound, flash, hold, heat }) f.Controls.Add(c);
         f.Say("Warm at", 50, 259, 70, 22, Theme.Dim);
         var warm = new Field(112, 250, 66, 38); warm.Box.Text = prefs.Warm.ToString();
@@ -239,10 +239,10 @@ partial class MainForm {
         EventHandler usable = delegate { warm.Enabled = hot.Enabled = heat.Checked; };
         heat.CheckedChanged += usable; usable(null, null);
         f.Say(Theme.Spaced("FOR THE CERTIFICATE"), 26, 312, 440, 20, Theme.Dim, 10.5f, true);
-        f.Say(Theme.Spaced("YOUR NAME"), 26, 342, 240, 20, Theme.Dim, 11, true);
-        var who = new Field(26, 364, 448, 40); who.Box.Text = prefs.Who; who.Box.MaxLength = 60;
-        f.Say(Theme.Spaced("ORGANISATION"), 26, 414, 240, 20, Theme.Dim, 11, true);
-        var org = new Field(26, 436, 448, 40); org.Box.Text = prefs.Org; org.Box.MaxLength = 60;
+        f.Say(Theme.Spaced("YOUR NAME"), 24, 342, 240, 20, Theme.Dim, 11, true);
+        var who = new Field(24, 364, 472, 40); who.Box.Text = prefs.Who; who.Box.MaxLength = 60;
+        f.Say(Theme.Spaced("ORGANISATION"), 24, 414, 240, 20, Theme.Dim, 11, true);
+        var org = new Field(24, 436, 472, 40); org.Box.Text = prefs.Org; org.Box.MaxLength = 60;
         f.Controls.Add(who); f.Controls.Add(org);
         f.Say("Printed on the certificate, with a line to sign.", 26, 486, 450, 22, Theme.Dim, 12);
         if (demo) { f.StartPosition = FormStartPosition.Manual; f.Location = new Point(0, 0); }
