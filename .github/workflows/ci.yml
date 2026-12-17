@@ -1,0 +1,72 @@
+# Builds the app and runs the automated tests on every push to main and every pull request.
+# Two machines: Linux runs the full suite exactly as tests/run.sh does on a Mac or in the cloud,
+# and Windows compiles with Microsoft's own compiler and runs the window and PDF tests on real
+# Windows. The erase and read-back tests are skipped on Windows, because there they would open a
+# real disk instead of the stand-in image file.
+name: Build and test
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**/*.md', 'docs/**']
+  pull_request:
+    paths-ignore: ['**/*.md', 'docs/**']
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    name: Linux (Mono, full suite)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Mono
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends mono-mcs mono-runtime libgdiplus \
+            libmono-system-windows-forms4.0-cil libmono-system-management4.0-cil \
+            libmono-system-web-extensions4.0-cil gcc xvfb xauth
+      - name: Build
+        run: sh build.sh
+      - name: Test
+        run: sh tests/run.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DriveBosher.exe
+          path: DriveBosher.exe
+          retention-days: 7
+
+  windows:
+    name: Windows (.NET Framework 4.8)
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    env:
+      MSYS_NO_PATHCONV: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: |
+          csc=$("/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe" -latest -find 'MSBuild\**\Bin\Roslyn\csc.exe' | head -n 1 | tr -d '\r')
+          echo "csc=$csc" >> "$GITHUB_ENV"
+          # The source list comes from build.sh, so a new file only has to be added there
+          files=$(grep -o '[A-Za-z_]*\.cs' build.sh | tr '\n' ' ')
+          echo "files=$files" >> "$GITHUB_ENV"
+          "$csc" -nologo -target:winexe -win32icon:app.ico -optimize -out:DriveBosher.exe \
+            -r:System.Windows.Forms.dll -r:System.Drawing.dll -r:System.Management.dll -r:System.Web.Extensions.dll $files
+      - name: Test
+        working-directory: tests
+        run: |
+          "$csc" -nologo -main:Tests -out:tests.exe \
+            -r:System.Windows.Forms.dll -r:System.Drawing.dll -r:System.Management.dll -r:System.Web.Extensions.dll \
+            $(for f in $files; do printf '../%s ' "$f"; done) Tests.cs
+          ./tests.exe

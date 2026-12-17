@@ -139,7 +139,7 @@ static class Tests {
         ((System.Windows.Forms.Message)message[0]).ToString();
         typeof(MainForm).GetMethod("WndProc", flags).Invoke(form, message);
         Check(((System.Windows.Forms.Message)message[0]).Result == IntPtr.Zero, "Windows restart is refused while a job runs");
-        var file = "/tmp/db-theme.txt"; Theme.Dark = false; Theme.Save(file); Theme.Dark = true; Theme.Load(file);
+        var file = Path.Combine(Path.GetTempPath(), "db-theme.txt"); Theme.Dark = false; Theme.Save(file); Theme.Dark = true; Theme.Load(file);
         Check(!Theme.Dark, "light or dark choice is remembered"); Theme.Dark = true;
 
         Console.WriteLine("New version check");
@@ -175,7 +175,7 @@ static class Tests {
         Check(!other.Erased && other.SmartSerial == "", "its old results are cleared");
         Check(other.Verified == 0 && other.CheckedDate == "" && other.Mode == "", "including the bytes read back and the last check");
 
-        var pdf = "/tmp/db-report.pdf"; Pdf.Write(pdf, new[] { r, r });
+        var pdf = Path.Combine(Path.GetTempPath(), "db-report.pdf"); Pdf.Write(pdf, new[] { r, r });
         var raw = Encoding.GetEncoding(28591).GetString(File.ReadAllBytes(pdf));
         Check(raw.StartsWith("%PDF-1.4") && raw.Contains("/Count 3"), "PDF has a summary page then one per drive");
         Pdf.Write(pdf, new[] { r });
@@ -193,9 +193,19 @@ static class Tests {
         Pdf.Write(pdf, Enumerable.Repeat(r, 40).ToArray());
         Check(File.ReadAllText(pdf, Encoding.GetEncoding(28591)).Contains("more, each on its own page"), "a long summary says how many drives it could not fit");
 
+        // Raw.Pass opens \\.\PhysicalDrive1. Only tests/run.sh points that at a disk image, through the
+        // Linux shim. Anywhere else (a Windows build machine) it would be a real disk, so the section is skipped.
+        if (Environment.OSVersion.Platform == PlatformID.Unix) Erase();
+        else Console.WriteLine("Erase and read-back: skipped, it needs the Linux disk-image shim (tests/run.sh)");
+
+        Console.WriteLine((total - failed) + " of " + total + " passed");
+        return failed == 0 ? 0 : 1;
+    }
+
+    static void Erase() {
         Console.WriteLine("Erase and read-back (real code, image file in place of a disk)");
         const int size = (9 << 20) + 512; // deliberately not a whole number of 4 MiB chunks
-        var image = "/tmp/db-disk.img"; var junk = new byte[size]; new Random(1).NextBytes(junk); File.WriteAllBytes(image, junk);
+        var image = Path.Combine(Path.GetTempPath(), "db-disk.img"); var junk = new byte[size]; new Random(1).NextBytes(junk); File.WriteAllBytes(image, junk);
         Environment.SetEnvironmentVariable("DB_IMAGE", image);
         Check(Throws<DataFound>(() => Raw.Pass(1, size, Raw.Verify, () => false, (a, b) => { })), "read-back rejects a disk with data on it, as data found");
         Check(Throws<Exception>(() => Raw.Pass(1, 2000L << 30, Raw.Zeros, () => false, (a, b) => { })) && File.ReadAllBytes(image).SequenceEqual(junk), "wrong size: refused, nothing written");
@@ -228,8 +238,5 @@ static class Tests {
         Raw.Pass(1, odd, Raw.Verify, () => false, (a, b) => { });
         Check(File.ReadAllBytes(image).All(x => x == 0), "the last pass leaves the drive zeroed");
         File.Delete(image);
-
-        Console.WriteLine((total - failed) + " of " + total + " passed");
-        return failed == 0 ? 0 : 1;
     }
 }
