@@ -1,4 +1,5 @@
 using System;
+using System.Drawing;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -58,6 +59,8 @@ static class Tests {
         Check(Accents.Names[0] == "Indigo" && Accents.All[0, 0] == 0x7C7CFF, "indigo is the default");
         for (int i = 0; i < Accents.Names.Length; i++)
             Check(Accents.All[i, 0] != Accents.All[i, 1], Accents.Names[i] + ": a different shade for light mode");
+
+        Check(Theme.On(Color.FromArgb(0xDC, 0xE2, 0xEC)).R < 60 && Theme.On(Color.FromArgb(0x43, 0x38, 0xCA)).R > 200, "button text flips to stay readable on any accent");
 
         Console.WriteLine("Restart blocking and theme");
         Motion.Still = true; var form = new MainForm(true); var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;

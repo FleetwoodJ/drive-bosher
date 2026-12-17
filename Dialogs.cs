@@ -242,7 +242,7 @@ partial class MainForm {
         var tone = new Palette { Index = prefs.Tone };
         tone.SetBounds(Theme.U(22), Theme.U(336), Theme.U(44) * Accents.Names.Length, Theme.U(44));
         f.Controls.Add(tone);
-        var toneName = f.Say(Accents.Names[prefs.Tone], 24 + 44 * Accents.Names.Length + 10, 338, 150, 20, Theme.Fg, 12.5f, true);
+        var toneName = f.SayRight(Accents.Names[prefs.Tone], 496, 310, 200, 20, Theme.Fg, 12, true);
         tone.Picked += delegate { Theme.Tone = tone.Index; toneName.Text = Accents.Names[tone.Index]; Restyle(); f.Invalidate(true); };
         f.Say(Theme.Spaced("FOR THE CERTIFICATE"), 24, 396, 440, 20, Theme.Dim, 10.5f, true);
         f.Say(Theme.Spaced("YOUR NAME"), 24, 426, 240, 20, Theme.Dim, 11, true);

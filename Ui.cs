@@ -29,6 +29,11 @@ static class Theme {
     public static Color Red { get { return C(0xFB7185, 0xBE2639); } }
     public static Color Danger { get { return C(0xD9364E, 0xC2283D); } }
     static Color C(int dark, int light) { return Color.FromArgb(unchecked((int)0xFF000000) | (Dark ? dark : light)); }
+    // Black or white, whichever can actually be read on this colour
+    public static Color On(Color fill) {
+        double light = (0.299 * fill.R + 0.587 * fill.G + 0.114 * fill.B) / 255;
+        return light > 0.6 ? Color.FromArgb(0x10, 0x14, 0x1C) : Color.White;
+    }
     public static Color Tint(Color c, Color over, double a) {
         a = Math.Max(0, Math.Min(1, a));
         return Color.FromArgb((int)(over.R + (c.R - over.R) * a), (int)(over.G + (c.G - over.G) * a), (int)(over.B + (c.B - over.B) * a));
@@ -196,12 +201,13 @@ static class Icons {
 
 static class Accents {
     // Green, amber and red already mean passed, warning and failed, so no tone here goes near them
-    public static readonly string[] Names = { "Indigo", "Teal", "Magenta" };
+    public static readonly string[] Names = { "Indigo", "Teal", "Magenta", "Graphite" };
     // dark fill, light fill, dark highlight, light highlight: each tone needs both themes to stay readable
     public static readonly int[,] All = {
         { 0x7C7CFF, 0x4338CA, 0xA8A4FF, 0x7C7CFF },
         { 0x2FD2C2, 0x0F766E, 0x7BE6DB, 0x2FD2C2 },
-        { 0xE27BE0, 0x9D2693, 0xF0AEEF, 0xE27BE0 } };
+        { 0xE27BE0, 0x9D2693, 0xF0AEEF, 0xE27BE0 },
+        { 0xDCE2EC, 0x2B3140, 0xFFFFFF, 0x4A5365 } };
 }
 
 // A row of colours to pick the accent from
@@ -267,7 +273,7 @@ class Btn : Button {
         var g = e.Graphics; var behind = Behind != null ? Behind() : Parent == null ? Theme.Bg : Parent.BackColor; g.Clear(behind);
         bool solid = Kind == Kind.Primary || Kind == Kind.Danger;
         Color fill = Kind == Kind.Primary ? Theme.Accent : Kind == Kind.Danger ? Theme.Danger : Kind == Kind.Warning ? Theme.Tint(Theme.Amber, behind, .13) : Kind == Kind.Ghost ? behind : Theme.Raised;
-        Color text = solid ? Color.White : Kind == Kind.Warning ? Theme.Amber : Theme.Fg;
+        Color text = solid ? Theme.On(fill) : Kind == Kind.Warning ? Theme.Amber : Theme.Fg;
         Color border = Kind == Kind.Secondary ? Theme.Line : Kind == Kind.Warning ? Theme.Tint(Theme.Amber, behind, .34) : Kind == Kind.Ghost ? behind : fill;
         if (!Enabled) { fill = Theme.Tint(Theme.Raised, behind, .5); text = Theme.Tint(Theme.Dim, behind, .45); border = Kind == Kind.Secondary ? Theme.Tint(Theme.Line, behind, .5) : fill; }
         else {
@@ -300,7 +306,7 @@ class Check : CheckBox {
         var g = e.Graphics; g.Clear(Parent == null ? Theme.Bg : Parent.BackColor);
         int s = Theme.U(19), y = (Height - s) / 2; double t = tick.Value;
         Theme.Box(g, new RectangleF(1, y, s, s), 6, Theme.Tint(Theme.Accent, Theme.Surface, t), Theme.Tint(Theme.Accent, Theme.Dim, t));
-        if (t > .05) Icons.Draw(g, "check", new RectangleF(2, y + 1, (s - 2) * (float)t, s - 2), Color.White, 2.2f);
+        if (t > .05) Icons.Draw(g, "check", new RectangleF(2, y + 1, (s - 2) * (float)t, s - 2), Theme.On(Theme.Accent), 2.2f);
         var r = new Rectangle(s + Theme.U(10), 0, Width - s - Theme.U(10), Height);
         if (Focused && ShowFocusCues) using (var pen = new Pen(Theme.Dim) { DashStyle = DashStyle.Dot }) g.DrawRectangle(pen, r.X - 3, 2, r.Width + 1, Height - 5);
         TextRenderer.DrawText(g, Text, Font, r, Theme.Fg, TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.NoPrefix);
@@ -412,6 +418,10 @@ class Sheet : Form {
             Theme.Text(g, title, 19.5f, true, Theme.Fg, new Rectangle(Theme.U(84), Theme.U(22), p.Width - Theme.U(94), Theme.U(27)));
             Theme.Text(g, subtitle, 12.5f, false, Theme.Dim, new Rectangle(Theme.U(85), Theme.U(50), p.Width - Theme.U(94), Theme.U(20)));
         }));
+    }
+    public Label SayRight(string text, int rightEdge, int y, int w, int h, Color? colour = null, float size = 13, bool bold = false) {
+        var l = Say(text, rightEdge - w, y, w, h, colour, size, bold);
+        l.TextAlign = ContentAlignment.MiddleRight; return l;
     }
     public Label Say(string text, int x, int y, int w, int h, Color? colour = null, float size = 13, bool bold = false) {
         var l = new Label { Text = text, Left = Theme.U(x), Top = Theme.U(y), Width = Theme.U(w), Height = Theme.U(h), ForeColor = colour ?? Theme.Fg, BackColor = Color.Transparent, Font = Theme.Font(size, bold), UseMnemonic = false };
