@@ -21,8 +21,11 @@ static class Theme {
     public static Color Line { get { return C(0x242B38, 0xE3E7EE); } }
     public static Color Fg { get { return C(0xF3F5F9, 0x0D1526); } }
     public static Color Dim { get { return C(0x8995A9, 0x637087); } }
-    public static Color Accent { get { return C(0x5B8CFF, 0x2B5BDB); } }
-    public static Color Accent2 { get { return C(0x8FB4FF, 0x5B8CFF); } }
+    public static int Tone; // which of Accents.All is in use
+    public static Color Accent { get { return C(Accents.All[Tone, 0], Accents.All[Tone, 1]); } }
+    public static Color Accent2 { get { return C(Accents.All[Tone, 2], Accents.All[Tone, 3]); } }
+    // A job in progress is never the accent, so it can never be mistaken for a finished one
+    public static Color Working { get { return C(0x5B8CFF, 0x2B5BDB); } }
     public static Color Purple { get { return C(0xAC8CFF, 0x6D3FD9); } }
     public static Color Green { get { return C(0x34D399, 0x0C7A52); } }
     public static Color Amber { get { return C(0xFBBF4C, 0x925A08); } }
@@ -191,6 +194,60 @@ static class Icons {
             }
         }
         g.Restore(state);
+    }
+}
+
+static class Accents {
+    public static readonly string[] Names = { "Green", "Blue", "Indigo", "Violet", "Teal", "Amber", "Rose" };
+    // dark fill, light fill, dark highlight, light highlight: each tone needs both themes to stay readable
+    public static readonly int[,] All = {
+        { 0x34D399, 0x0E7C55, 0x6EE7B7, 0x34D399 },
+        { 0x5B8CFF, 0x2B5BDB, 0x8FB4FF, 0x5B8CFF },
+        { 0x7C7CFF, 0x4338CA, 0xA8A4FF, 0x7C7CFF },
+        { 0xA472FF, 0x6D28D9, 0xC4A2FF, 0xA472FF },
+        { 0x2FD2C2, 0x0F766E, 0x7BE6DB, 0x2FD2C2 },
+        { 0xFBBF4C, 0x92600A, 0xFFD88A, 0xFBBF4C },
+        { 0xFB7A97, 0xBE2A54, 0xFFAFC2, 0xFB7A97 } };
+}
+
+// A row of colours to pick the accent from
+class Palette : Control {
+    public int Index;
+    public event EventHandler Picked;
+    int over = -1;
+    public Palette() {
+        SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.Selectable, true);
+        Cursor = Cursors.Hand; TabStop = true;
+    }
+    int Step { get { return Height; } }
+    int At(int x) { int n = x / Math.Max(1, Step); return n >= 0 && n < Accents.Names.Length ? n : -1; }
+    protected override void OnMouseMove(MouseEventArgs e) { var n = At(e.X); if (n != over) { over = n; Invalidate(); } base.OnMouseMove(e); }
+    protected override void OnMouseLeave(EventArgs e) { over = -1; Invalidate(); base.OnMouseLeave(e); }
+    protected override void OnMouseDown(MouseEventArgs e) {
+        Focus(); var n = At(e.X);
+        if (n >= 0) { Index = n; Invalidate(); if (Picked != null) Picked(this, EventArgs.Empty); }
+        base.OnMouseDown(e);
+    }
+    protected override bool IsInputKey(Keys k) { return k == Keys.Left || k == Keys.Right || base.IsInputKey(k); }
+    protected override void OnKeyDown(KeyEventArgs e) {
+        if (e.KeyCode == Keys.Left || e.KeyCode == Keys.Right) {
+            Index = Math.Max(0, Math.Min(Accents.Names.Length - 1, Index + (e.KeyCode == Keys.Right ? 1 : -1)));
+            Invalidate(); if (Picked != null) Picked(this, EventArgs.Empty);
+        }
+        base.OnKeyDown(e);
+    }
+    protected override void OnPaint(PaintEventArgs e) {
+        var g = e.Graphics; g.Clear(Parent == null ? Theme.Surface : Parent.BackColor);
+        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        int d = Height - Theme.U(10);
+        for (int i = 0; i < Accents.Names.Length; i++) {
+            int x = i * Step + Theme.U(5), y = Theme.U(5);
+            var shade = Color.FromArgb(unchecked((int)0xFF000000) | Accents.All[i, Theme.Dark ? 0 : 1]);
+            using (var b = new SolidBrush(shade)) g.FillEllipse(b, x, y, d, d);
+            if (i == Index) using (var pen = new Pen(Theme.Fg, Theme.U(2))) g.DrawEllipse(pen, x - Theme.U(4), y - Theme.U(4), d + Theme.U(8), d + Theme.U(8));
+            else if (i == over) using (var pen = new Pen(Theme.Line, Theme.U(2))) g.DrawEllipse(pen, x - Theme.U(4), y - Theme.U(4), d + Theme.U(8), d + Theme.U(8));
+        }
+        if (Focused && ShowFocusCues) using (var pen = new Pen(Theme.Dim) { DashStyle = System.Drawing.Drawing2D.DashStyle.Dot }) g.DrawRectangle(pen, 0, 0, Step * Accents.Names.Length - 1, Height - 1);
     }
 }
 
@@ -561,7 +618,7 @@ class Scroller : Panel, IWheel {
 // What the user has chosen, kept in a small text file next to the results
 class Prefs {
     public bool Dark = true, Sound = true, Flash = true, Heat = true, HoldRestart = true;
-    public int Warm = 50, Hot = 60;
+    public int Warm = 50, Hot = 60, Tone;
     public string Who = "", Org = "";
     string file;
     public static Prefs Load(string path) {
@@ -581,11 +638,12 @@ class Prefs {
                     case "hot": p.Hot = Number(v, 60, 35, 80); break;
                     case "who": p.Who = Clean(v); break;
                     case "org": p.Org = Clean(v); break;
+                    case "tone": p.Tone = Number(v, 0, 0, Accents.Names.Length - 1); break;
                 }
             }
         } catch { }
         if (p.Hot <= p.Warm) p.Hot = Math.Min(80, p.Warm + 5);
-        Theme.Dark = p.Dark;
+        Theme.Dark = p.Dark; Theme.Tone = p.Tone;
         return p;
     }
     // Newlines and equals signs would break the file back open as different settings
@@ -602,7 +660,7 @@ class Prefs {
         try {
             File.WriteAllText(file, "theme=" + (Dark ? "dark" : "light") + "\nsound=" + (Sound ? "on" : "off") + "\nflash=" + (Flash ? "on" : "off")
                 + "\nheat=" + (Heat ? "on" : "off") + "\nrestart=" + (HoldRestart ? "hold" : "allow") + "\nwarm=" + Warm + "\nhot=" + Hot
-                + "\nwho=" + Clean(Who) + "\norg=" + Clean(Org) + "\n");
+                + "\nwho=" + Clean(Who) + "\norg=" + Clean(Org) + "\ntone=" + Tone + "\n");
         } catch { }
     }
 }

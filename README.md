@@ -21,7 +21,8 @@ These and the warnings are shown once on each new install and must be accepted.
 - **Certificate of erasure** as a PDF, on the NIST SP 800-88 Rev. 2 template: device, method, verification, result, the tool and its version, a certificate number, a fingerprint of the record, and a line for you and the client to sign
 - eBay title and description built from the drive's own readings
 - A plain verdict per drive: **Safe to pass on**, or **Not fully cleared** with the reason
-- Light and dark themes, a settings sheet, tooltips and a help sheet
+- Light and dark themes, seven accent colours, a settings sheet, tooltips and a help sheet
+- A job in progress is always blue, whatever the accent, so it is never mistaken for a finished one
 - Temperature watched during an erase: amber at 50 °C, red at 60 °C
 - Sound and a flashing taskbar button when a job finishes
 - Windows is asked not to restart or shut down while a job runs

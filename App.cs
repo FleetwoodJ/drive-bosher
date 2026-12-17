@@ -180,7 +180,7 @@ partial class MainForm : Form {
     bool showInstall; Action restack;
     void ShowInstall(bool show) { showInstall = show; install.Visible = show; restack(); }
 
-    void Restyle() {
+    public void Restyle() {
         BackColor = Theme.Bg; ForeColor = Theme.Fg;
         side.BackColor = brand.BackColor = tools.BackColor = cards.BackColor = scroller.BackColor = Theme.Side;
         Controls["edge"].BackColor = Theme.Line;

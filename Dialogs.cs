@@ -223,7 +223,7 @@ partial class MainForm {
 
 partial class MainForm {
     public void SettingsWindow() {
-        var f = new Sheet("Settings", 520, 580);
+        var f = new Sheet("Settings", 520, 652);
         f.Heading("Settings", "These are remembered between sessions.", Theme.Accent, "gear");
         var sound = new Check("Play a sound when a job finishes") { Left = Theme.U(24), Top = Theme.U(104), Checked = prefs.Sound };
         var flash = new Check("Flash the taskbar button when a job finishes") { Left = Theme.U(24), Top = Theme.U(140), Checked = prefs.Flash };
@@ -238,24 +238,31 @@ partial class MainForm {
         f.Controls.Add(warm); f.Controls.Add(hot);
         EventHandler usable = delegate { warm.Enabled = hot.Enabled = heat.Checked; };
         heat.CheckedChanged += usable; usable(null, null);
-        f.Say(Theme.Spaced("FOR THE CERTIFICATE"), 26, 312, 440, 20, Theme.Dim, 10.5f, true);
-        f.Say(Theme.Spaced("YOUR NAME"), 24, 342, 240, 20, Theme.Dim, 11, true);
-        var who = new Field(24, 364, 472, 40); who.Box.Text = prefs.Who; who.Box.MaxLength = 60;
-        f.Say(Theme.Spaced("ORGANISATION"), 24, 414, 240, 20, Theme.Dim, 11, true);
-        var org = new Field(24, 436, 472, 40); org.Box.Text = prefs.Org; org.Box.MaxLength = 60;
+        f.Say(Theme.Spaced("ACCENT COLOUR"), 24, 312, 440, 20, Theme.Dim, 10.5f, true);
+        var tone = new Palette { Index = prefs.Tone };
+        tone.SetBounds(Theme.U(22), Theme.U(336), Theme.U(44) * Accents.Names.Length, Theme.U(44));
+        f.Controls.Add(tone);
+        var toneName = f.Say(Accents.Names[prefs.Tone], 24 + 44 * Accents.Names.Length + 8, 348, 150, 22, Theme.Dim, 12);
+        tone.Picked += delegate { Theme.Tone = tone.Index; toneName.Text = Accents.Names[tone.Index]; Restyle(); f.Invalidate(true); };
+        f.Say(Theme.Spaced("FOR THE CERTIFICATE"), 24, 396, 440, 20, Theme.Dim, 10.5f, true);
+        f.Say(Theme.Spaced("YOUR NAME"), 24, 426, 240, 20, Theme.Dim, 11, true);
+        var who = new Field(24, 448, 472, 40); who.Box.Text = prefs.Who; who.Box.MaxLength = 60;
+        f.Say(Theme.Spaced("ORGANISATION"), 24, 498, 240, 20, Theme.Dim, 11, true);
+        var org = new Field(24, 520, 472, 40); org.Box.Text = prefs.Org; org.Box.MaxLength = 60;
         f.Controls.Add(who); f.Controls.Add(org);
-        f.Say("Printed on the certificate, with a line to sign.", 26, 486, 450, 22, Theme.Dim, 12);
+        f.Say("Printed on the certificate, with a line to sign.", 24, 570, 450, 22, Theme.Dim, 12);
         if (demo) { f.StartPosition = FormStartPosition.Manual; f.Location = new Point(0, 0); }
         var save = new Btn("Save", Kind.Primary) { DialogResult = DialogResult.OK };
         var cancel = new Btn("Cancel") { DialogResult = DialogResult.Cancel };
         f.Footer(cancel, save); f.CancelButton = cancel; f.AcceptButton = save;
+        int was = prefs.Tone;
         using (f) {
-            if (f.ShowDialog(this) != DialogResult.OK) return;
+            if (f.ShowDialog(this) != DialogResult.OK) { Theme.Tone = was; Restyle(); return; }
             int w, h;
             prefs.Sound = sound.Checked; prefs.Flash = flash.Checked; prefs.HoldRestart = hold.Checked; prefs.Heat = heat.Checked;
             if (int.TryParse(warm.Box.Text.Trim(), out w) && w >= 30 && w <= 70) prefs.Warm = w;
             if (int.TryParse(hot.Box.Text.Trim(), out h) && h >= 35 && h <= 80 && h > prefs.Warm) prefs.Hot = h;
-            prefs.Who = who.Box.Text.Trim(); prefs.Org = org.Box.Text.Trim();
+            prefs.Who = who.Box.Text.Trim(); prefs.Org = org.Box.Text.Trim(); prefs.Tone = tone.Index;
             Text_.Warm = prefs.Warm; Text_.Hot = prefs.Hot;
             if (!demo) prefs.Save();
             Changed(Current);

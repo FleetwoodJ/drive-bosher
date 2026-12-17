@@ -31,7 +31,7 @@ class DriveCard : Control {
     public Color Colour {
         get {
             return Stage == "PASSED" ? Theme.Green : Stage == "FAILED" ? Theme.Red : Stage == "READY" || Stage == "ARCHIVED" ? Theme.Dim
-                : Stage.Contains("SMART") || Stage == "READING" ? Theme.Purple : Theme.Accent;
+                : Stage.Contains("SMART") || Stage == "READING" ? Theme.Purple : Theme.Working;
         }
     }
     public string StageText {
@@ -289,8 +289,8 @@ class Detail : Panel {
             var r = new RectangleF(cx - dot / 2f, cy - dot / 2f, dot, dot);
             if (i < step) { Theme.Box(g, r, dot / 2f / Theme.K, Theme.Green); Icons.Draw(g, "check", new RectangleF(r.X + U(3), r.Y + U(3), dot - U(6), dot - U(6)), Theme.Surface, 2.6f); }
             else if (i == step) {
-                using (var b = new SolidBrush(Color.FromArgb(55, Theme.Accent))) g.FillEllipse(b, r.X - U(3), r.Y - U(3), dot + U(6), dot + U(6));
-                Theme.Box(g, r, dot / 2f / Theme.K, Theme.Accent);
+                using (var b = new SolidBrush(Color.FromArgb(55, Theme.Working))) g.FillEllipse(b, r.X - U(3), r.Y - U(3), dot + U(6), dot + U(6));
+                Theme.Box(g, r, dot / 2f / Theme.K, Theme.Working);
             } else using (var pen = new Pen(Theme.Line, U(2))) g.DrawEllipse(pen, r.X + 1, r.Y + 1, dot - 2, dot - 2);
             var colour = i < step ? Theme.Green : i == step ? Theme.Fg : Theme.Dim;
             Theme.Text(g, names[i], 11, i == step, colour, new Rectangle(cx - span / 2, y + dot + U(5), span, U(16)), TextFormatFlags.HorizontalCenter);
