@@ -4,7 +4,7 @@ A Windows desktop app that fully erases hard drives, runs SMART tests, and issue
 certificate of erasure. Written for Joseph, who refurbishes and resells drives and needs
 to be able to say honestly that nothing on a drive can be recovered.
 
-**Status: never yet run on Windows.** It compiles clean, 101 automated tests pass, and the
+**Status: never yet run on Windows.** It compiles clean, 111 automated tests pass, and the
 erase and read-back code has been exercised against a disk image through a C shim. No part
 of it has executed against real hardware. The first Windows run is the next milestone.
 
@@ -15,7 +15,7 @@ on stock Windows with nothing to install.
 
 ```sh
 sh build.sh        # produces DriveBosher.exe
-sh tests/run.sh    # 101 tests, must all pass before a commit
+sh tests/run.sh    # 111 tests, must all pass before a commit
 ```
 
 Needs `mono` (`brew install mono` on macOS). There is no .NET SDK dependency and no
@@ -35,7 +35,7 @@ DISPLAY=:99 import -window root shot.png
 
 Switches: `--demo` (fake drives, touches no hardware), `--still` (no animation),
 `--light`, `--scale=1.25`, `--demo-bare` (no drive plugged in), `--select=N`,
-`--method=N`, `--demo-listing`, `--demo-check`.
+`--method=N`, `--demo-listing`, `--demo-check`, `--demo-update` (shows the new-version link).
 
 ## How the code is laid out
 
@@ -50,6 +50,7 @@ Switches: `--demo` (fake drives, touches no hardware), `--still` (no animation),
 | `Dialogs.cs` | Confirmations, settings, help, eBay listing builder, self-check window |
 | `Health.cs` | CrystalDiskInfo-style attribute view |
 | `Pdf.cs` | The certificate of erasure, written by hand — no PDF library |
+| `Updates.cs` | Asks GitHub once per launch whether a newer release exists. Reads a version number only; never downloads |
 
 Everything is drawn with GDI+. There is no XAML, no designer file, no third-party package.
 
@@ -89,6 +90,8 @@ Everything left needs a Windows machine:
 - ATA Sanitize against a sacrificial drive over direct SATA (not USB).
 - The hidden-area check over direct SATA, ideally on a drive with an HPA set (`hdparm -N` on Linux can set one).
 - Cross-check the health readings against CrystalDiskInfo.
+- The update check reads `releases/latest` without signing in, so it finds nothing while the
+  repository is private. Joseph chose to leave it that way for now (17 December 2026).
 - Code signing — the exe is unsigned, so Windows warns on launch.
 
 ## Repository

@@ -623,7 +623,7 @@ class Scroller : Panel, IWheel {
 
 // What the user has chosen, kept in a small text file next to the results
 class Prefs {
-    public bool Dark = true, Sound = true, Flash = true, Heat = true, HoldRestart = true;
+    public bool Dark = true, Sound = true, Flash = true, Heat = true, HoldRestart = true, CheckUpdates = true;
     public int Warm = 50, Hot = 60, Tone;
     public string Who = "", Org = "";
     string file;
@@ -644,6 +644,7 @@ class Prefs {
                     case "hot": p.Hot = Number(v, 60, 35, 80); break;
                     case "who": p.Who = Clean(v); break;
                     case "org": p.Org = Clean(v); break;
+                    case "updates": p.CheckUpdates = v == "on"; break;
                     case "tone": p.Tone = Number(v, 0, 0, Accents.Names.Length - 1); break;
                 }
             }
@@ -666,7 +667,7 @@ class Prefs {
         try {
             File.WriteAllText(file, "theme=" + (Dark ? "dark" : "light") + "\nsound=" + (Sound ? "on" : "off") + "\nflash=" + (Flash ? "on" : "off")
                 + "\nheat=" + (Heat ? "on" : "off") + "\nrestart=" + (HoldRestart ? "hold" : "allow") + "\nwarm=" + Warm + "\nhot=" + Hot
-                + "\nwho=" + Clean(Who) + "\norg=" + Clean(Org) + "\ntone=" + Tone + "\n");
+                + "\nwho=" + Clean(Who) + "\norg=" + Clean(Org) + "\ntone=" + Tone + "\nupdates=" + (CheckUpdates ? "on" : "off") + "\n");
         } catch { }
     }
 }

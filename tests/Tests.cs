@@ -142,6 +142,20 @@ static class Tests {
         var file = "/tmp/db-theme.txt"; Theme.Dark = false; Theme.Save(file); Theme.Dark = true; Theme.Load(file);
         Check(!Theme.Dark, "light or dark choice is remembered"); Theme.Dark = true;
 
+        Console.WriteLine("New version check");
+        Func<string, string> rel = tag => "{\"tag_name\":\"" + tag + "\",\"draft\":false,\"prerelease\":false,\"html_url\":\"https://example.com/\"}";
+        Check(Updates.Newer(rel("v1.3"), "1.2") == "1.3", "a newer release is offered");
+        Check(Updates.Newer(rel("v1.10"), "1.9") == "1.10", "1.10 counts as newer than 1.9");
+        Check(Updates.Newer(rel("v1.2"), "1.2") == null && Updates.Newer(rel("v1.2.0"), "1.2") == null, "the same version is not offered");
+        Check(Updates.Newer(rel("v1.1"), "1.2") == null, "an older release is not offered");
+        Check(Updates.Newer(rel("v2.0-beta"), "1.2") == null && Updates.Newer(rel("latest"), "1.2") == null, "a tag that is not a plain version is ignored");
+        Check(Updates.Newer(rel("v1.3").Replace("\"prerelease\":false", "\"prerelease\":true"), "1.2") == null, "a pre-release is not offered");
+        Check(Throws<Exception>(() => Updates.Newer("<html>", "1.2")) && Updates.Newer("{}", "1.2") == null, "an unexpected answer offers nothing");
+        Check(Updates.Page.StartsWith("https://github.com/") && !Updates.Page.Contains("?"), "the link opened is fixed, not taken from the answer");
+        var pf = "/tmp/db-prefs.txt"; var pr = Prefs.Load(pf); pr.CheckUpdates = false; pr.Save();
+        Check(!Prefs.Load(pf).CheckUpdates, "turning the check off is remembered"); File.Delete(pf);
+        Check(Prefs.Load(pf).CheckUpdates, "the check is on unless turned off");
+
         Console.WriteLine("Results, listing and report");
         var r = new Record { Tb = 10 }; r.Apply(s); r.TestType = "Full"; r.TestResult = "Passed"; r.EraseResult = "Passed";
         Check(Pdf.Verdict(r) == "PASS", "tested and erased is PASS");
