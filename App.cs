@@ -810,12 +810,13 @@ partial class MainForm : Form {
     }
 
     // Writes the whole story down, then says so plainly, rather than disappearing
+    static string WindowsName() { int major, build; return SelfCheck.Windows(out major, out build); }
     static void Died(string path, Exception ex) {
         string note = "Drive Bosher stopped unexpectedly.";
         try {
             Directory.CreateDirectory(Path.GetDirectoryName(path));
             File.AppendAllText(path, "=== " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "  " + Text_.Tool
-                + "  " + Environment.OSVersion.VersionString + "  CLR " + Environment.Version + Environment.NewLine
+                + "  " + WindowsName() + "  CLR " + Environment.Version + Environment.NewLine
                 + (ex == null ? "No detail was given." : ex.ToString()) + Environment.NewLine + Environment.NewLine);
             note += "\n\nWhat happened was written to:\n" + path + "\n\n" + (ex == null ? "" : ex.Message);
         } catch (Exception) { note += ex == null ? "" : "\n\n" + ex.Message; }

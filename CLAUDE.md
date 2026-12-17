@@ -4,9 +4,10 @@ A Windows desktop app that fully erases hard drives, runs SMART tests, and issue
 certificate of erasure. Written for Joseph, who refurbishes and resells drives and needs
 to be able to say honestly that nothing on a drive can be recovered.
 
-**Status: never yet run on Windows.** It compiles clean, 139 automated tests pass, and the
-erase and read-back code has been exercised against a disk image through a C shim. No part
-of it has executed against real hardware. The first Windows run is the next milestone.
+**Status: never yet run on Joseph's hardware.** It compiles clean, 143 automated tests pass,
+and on every push GitHub's Windows machine erases and reads back a virtual disk with the
+app's own code and opens the app (see CI below). No part of it has run against a real drive.
+The first run on his own PC is the next milestone.
 
 ## Build and test
 
@@ -15,7 +16,7 @@ on stock Windows with nothing to install.
 
 ```sh
 sh build.sh        # produces DriveBosher.exe
-sh tests/run.sh    # 139 tests, must all pass before a commit
+sh tests/run.sh    # 143 tests, must all pass before a commit
 ```
 
 Needs `mono` (`brew install mono` on macOS). There is no .NET SDK dependency and no
@@ -25,7 +26,14 @@ project file — `build.sh` is a single `mcs` invocation listing every source fi
 GitHub Actions (`.github/workflows/ci.yml`) runs both on every push to main and every PR:
 the full suite on Linux under Mono, and on Windows a build with Microsoft's compiler plus
 every test except erase and read-back (which needs the Linux disk-image shim; on Windows it
-would open a real disk). Changes to `.md` files and `docs/` alone don't trigger it.
+would open a real disk). The Windows job then attaches a 256 MB VHD, formats it and fills it
+with a file, and `tests/WindowsDisk.cs` runs the app's own drive list, diskpart clean, Clear,
+three-pass and read-back against it with real kernel32. It checks before every write that the
+disk is still that VHD, and refuses to run outside GitHub Actions. Last, the exe is opened in
+demo mode, at first run and with real drives, and screenshots are kept as a download.
+`WindowsDisk.cs` is compiled only by CI, so it is not in `build.sh` or `tests/run.sh`. A VHD
+can't test SMART, Drive sanitise or hidden areas. Changes to `.md` files and `docs/` alone
+don't trigger CI.
 
 ### Seeing the UI without Windows
 

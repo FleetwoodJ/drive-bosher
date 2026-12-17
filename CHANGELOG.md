@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Check this PC named Windows 10 and 11 as "Windows NT 6.2", which is Windows 8, and flagged
+  it as out of date. Windows gives that answer to any program without a compatibility
+  manifest. The app now asks Windows for its real version, and names it: "Windows 11, version
+  10.0, build 26100". The crash log uses the same name. Found when the app was first run on
+  Windows, in GitHub's automated checks. 115 automated tests pass
 - Drive sanitise and the hidden-area check can now work through a USB adapter. When Windows
   will not send ATA commands to a drive, which is always the case over USB, the app sends them
   again the way smartctl reads SMART over USB (SCSI/ATA Translation), for the adapter's chip to
