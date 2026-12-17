@@ -76,6 +76,8 @@ static class Raw {
     }
 }
 
+static class Demo_ { public static bool Bare; }
+
 class DriveChanged : Exception {
     public DriveChanged() : base("A different drive is now in this slot. Its old results were cleared - check the card and start again.") { }
 }
@@ -100,7 +102,7 @@ partial class MainForm : Form {
     public MainForm(bool demoMode) {
         demo = demoMode;
         var U = (Func<float, int>)Theme.U;
-        Text = "Drive Bosher" + (demo ? " (demo data)" : "");
+        Text = Text_.Tool + (demo ? " (demo data)" : "");
         var screen = Screen.PrimaryScreen.WorkingArea;
         ClientSize = new Size(Math.Min(U(1200), screen.Width), Math.Min(U(800), screen.Height - U(32)));
         MinimumSize = new Size(Math.Min(U(1040), screen.Width), Math.Min(U(640), screen.Height));
@@ -128,10 +130,13 @@ partial class MainForm : Form {
         var refresh = new Btn("Refresh drives", Kind.Secondary, delegate { Reload(); }, "refresh");
         var export = new Btn("Export all (PDF)", Kind.Primary, delegate { ExportAll(); }, "download");
         foreach (var b in new[] { install, refresh, export }) { b.Width = U(248); tools.Controls.Add(b); }
+        var stamp = new Label { Text = "Version " + Text_.Version, Font = Theme.Font(10.5f), AutoSize = true, BackColor = Color.Transparent };
+        stamp.Name = "stamp"; tools.Controls.Add(stamp);
         Action stack = () => {
             int y = U(16);
             foreach (var b in new[] { install, refresh, export }) { if (b == install && !showInstall) continue; b.Location = new Point(U(20), y); y += U(50); }
-            tools.Height = y + U(8);
+            stamp.Location = new Point(U(22), y + U(4));
+            tools.Height = y + U(28);
         };
         showInstall = demo || Smartctl() == null; install.Visible = showInstall; stack();
         restack = stack;
@@ -186,6 +191,7 @@ partial class MainForm : Form {
         Controls["edge"].BackColor = Theme.Line;
         detail.BackColor = Theme.Bg; log.BackColor = Theme.Surface;
         name.ForeColor = Theme.Fg; sub.ForeColor = Theme.Dim;
+        if (tools.Controls["stamp"] != null) tools.Controls["stamp"].ForeColor = Theme.Dim;
         themeButton.Icon = Theme.Dark ? "sun" : "moon";
         if (IsHandleCreated) Theme.TitleBar(this, Theme.Side);
         foreach (var row in entries) if (row.Colour != Theme.Red && row.Colour != Theme.Amber) row.Colour = Theme.Fg;
@@ -291,7 +297,7 @@ partial class MainForm : Form {
     void Reload() {
         if (running > 0) { Msg.Info(this, "Wait for running jobs to finish before refreshing."); return; }
         foreach (Control c in cards.Controls.Cast<Control>().ToList()) c.Dispose();
-        cards.Controls.Clear(); folders.Clear(); archiveHead = null; Archived = 0; Pick(null);
+        cards.Controls.Clear(); folders.Clear(); archiveHead = null; tally = null; Archived = 0; Pick(null);
         var live = new List<DriveCard>();
         if (demo) live = Demo();
         else {
@@ -334,15 +340,23 @@ partial class MainForm : Form {
     void Fill(List<DriveCard> live, List<DriveCard> old) {
         cards.Controls.Add(new Group("ACTIVE", false) { N = live.Count });
         foreach (var c in live) cards.Controls.Add(c);
+        if (live.Count == 0)
+            cards.Controls.Add(new Note_("No drive plugged in", demo ? "Demo shows saved drives only." : "Connect one, then press Refresh.", "plug"));
         Archived = old.Count;
         if (old.Count == 0) return;
         archiveHead = new Group("ARCHIVE", true) { N = old.Count, Open = archiveOpen };
         archiveHead.Toggle = delegate { archiveOpen = archiveHead.Open; Fold(); };
         cards.Controls.Add(archiveHead);
+        var done = old.Where(c => c.Rec.Erased).ToList();
+        if (done.Count > 0) {
+            long bytes = 0; foreach (var c in done) bytes += c.Rec.Size;
+            tally = new Note_((done.Count == 1 ? "1 drive erased" : done.Count + " drives erased") + "   \u00b7   " + Text_.Big(bytes), "", "check");
+            cards.Controls.Add(tally);
+        }
         bool firstFolder = true;
         foreach (var day in old.GroupBy(c => c.Tag).OrderByDescending(k => k.Key == null ? DateTime.MinValue : (DateTime)k.Key)) {
             var members = day.ToList();
-            var folder = new Group(Day(day.Key), true) { N = members.Count, Open = firstFolder && archiveOpen };
+            var folder = new Group(Day(day.Key), true) { N = members.Count, Open = firstFolder && archiveOpen, Warn = members.Any(Unsure) };
             var head = folder;
             folder.Toggle = delegate { Fold(); if (!head.Open && members.Contains(Current)) Pick(null); };
             folder.Remove = delegate { Forget(members, members.Count + " drives erased " + head.Label.ToLower()); };
@@ -354,12 +368,19 @@ partial class MainForm : Form {
         }
         Fold();
     }
+    Note_ tally;
+    // A drive we cannot call cleanly finished: it failed, or it was erased with sectors the drive had already retired
+    static bool Unsure(DriveCard c) {
+        return c.Rec.TestResult == "Failed" || c.Rec.EraseResult == "Failed" || c.Rec.Healthy == false
+            || (c.Rec.Erased && (c.Rec.Reallocated > 0 || c.Rec.Pending > 0 || c.Rec.Hidden != ""));
+    }
     static string Day(object key) {
         if (key == null) return "Not erased";
         var d = (DateTime)key;
         return d == DateTime.Today ? "Today" : d == DateTime.Today.AddDays(-1) ? "Yesterday" : d.ToString("d MMMM yyyy");
     }
     void Fold() {
+        if (tally != null) tally.Visible = archiveOpen;
         foreach (var f in folders) {
             f.Key.Visible = archiveOpen;
             foreach (var c in f.Value) c.Visible = archiveOpen && f.Key.Open;
@@ -415,6 +436,7 @@ partial class MainForm : Form {
     }
 
     List<DriveCard> Demo() {
+        if (Demo_.Bare) return new List<DriveCard>();
         sub.Text = "Demo data\nnothing here is a real drive";
         var live = new List<DriveCard>();
         var d = new Disk { Number = 1, Model = "ST10000NE0008-2PL103", Serial = "DEMO0001", Size = 10000000000000L, Bus = 7 };
@@ -740,6 +762,7 @@ partial class MainForm : Form {
         AppDomain.CurrentDomain.UnhandledException += delegate(object s, UnhandledExceptionEventArgs e) { Died(crashLog, e.ExceptionObject as Exception); };
         Application.AddMessageFilter(new Wheels()); // the wheel scrolls whatever the pointer is over
         bool demo = args.Contains("--demo");
+        Demo_.Bare = args.Contains("--demo-bare"); // no drive plugged in, to check the empty state
         if (args.Contains("--light")) Theme.Dark = false;
         Theme.Scale();
         Motion.Still = args.Contains("--still");

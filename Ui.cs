@@ -489,7 +489,7 @@ class Toast : Control {
 
 // A heading in the drive list. The archive one folds away.
 class Group : Control {
-    public string Label = ""; public int N; public bool Foldable, Open = true; public int Indent;
+    public string Label = ""; public int N; public bool Foldable, Open = true, Warn; public int Indent;
     public Action Toggle, Remove;
     readonly Tween turn, hover;
     public Group(string label, bool foldable) {
@@ -524,6 +524,11 @@ class Group : Control {
         var count = N.ToString();
         int w = Theme.Width(g, count, 10.5f, true) + U(14);
         int cx = Width - U(16) - (Foldable ? U(22) : 0) - (Remove != null ? U(26) : 0) - w;
+        // an amber dot marks a day that holds a drive which did not finish clean
+        if (Warn) {
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            using (var b = new SolidBrush(Theme.Amber)) g.FillEllipse(b, cx - U(14), (Height - U(7)) / 2f, U(7), U(7));
+        }
         Theme.Box(g, new RectangleF(cx, (Height - U(18)) / 2f, w, U(18)), 9, Theme.Raised);
         Theme.Text(g, count, 10.5f, true, Theme.Dim, new Rectangle(cx, 0, w, Height), TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
         if (Remove != null && (hover.Value > .5 || onCross)) {
@@ -702,5 +707,26 @@ class Segment : Control {
                 new Rectangle(box.X + Theme.U(4), box.Y + Theme.U(25), box.Width - Theme.U(8), Theme.U(16)), TextFormatFlags.HorizontalCenter);
         }
         if (Focused && ShowFocusCues) using (var pen = new Pen(Theme.Dim) { DashStyle = System.Drawing.Drawing2D.DashStyle.Dot }) g.DrawRectangle(pen, 2, 2, Width - 5, Height - 5);
+    }
+}
+
+// A quiet line or two in the drive list: the empty state, and the tally under the archive
+class Note_ : Control {
+    public string Head = "", Body = "", Glyph = "";
+    public Note_(string head, string body, string glyph) {
+        Head = head; Body = body; Glyph = glyph;
+        Size = Theme.Sz(248, body == "" ? 34 : 56); Margin = new Padding(Theme.U(16), Theme.U(2), 0, Theme.U(8));
+        SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
+    }
+    protected override void OnPaint(PaintEventArgs e) {
+        var g = e.Graphics; g.Clear(Theme.Side); var U = (Func<float, int>)Theme.U;
+        Theme.Box(g, new RectangleF(.5f, .5f, Width - 1.5f, Height - 1.5f), 11, Theme.Side, Theme.Line);
+        int x = U(14);
+        if (Glyph != "") { g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias; Icons.Draw(g, Glyph, new RectangleF(x, (Height - U(16)) / 2f, U(16), U(16)), Theme.Dim, 1.8f); x += U(24); }
+        if (Body == "") Theme.Text(g, Head, 11.5f, false, Theme.Dim, new Rectangle(x, 0, Width - x - U(12), Height), TextFormatFlags.VerticalCenter);
+        else {
+            Theme.Text(g, Head, 12f, true, Theme.Fg, new Rectangle(x, U(10), Width - x - U(12), U(18)));
+            Theme.Text(g, Body, 11.5f, false, Theme.Dim, new Rectangle(x, U(29), Width - x - U(12), U(18)));
+        }
     }
 }
