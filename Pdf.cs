@@ -62,6 +62,7 @@ public static class Pdf {
 
     public static string Verdict(Record r) {
         if (r.EraseResult == "Failed" || r.TestResult == "Failed" || r.Healthy == false || (r.Pending ?? 0) > 0) return "FAIL";
+        if (r.Erased && Safety.Of(r) == Safety.Risk) return "NOT FULLY CLEARED";
         if (r.Erased && r.Tested) return "PASS";
         return r.Erased ? "ERASED, NOT TESTED" : "NOT ERASED";
     }
@@ -94,7 +95,7 @@ public static class Pdf {
     // A fingerprint of what the certificate says, so a changed copy can be told from the original
     public static string Fingerprint(Record r) {
         var text = string.Join("|", new[] { r.Model, r.Serial, r.Size.ToString(), r.TestType, r.TestResult, r.TestDate,
-            r.EraseResult, r.EraseDate, r.EraseTime, r.Verified.ToString(), r.CheckedDate, r.Hidden,
+            r.EraseResult, r.EraseDate, r.EraseTime, r.Mode, r.Verified.ToString(), r.CheckedDate, r.Hidden,
             Text_.V(r.Reallocated), Text_.V(r.Pending), Text_.V(r.Hours), Verdict(r) });
         using (var sha = System.Security.Cryptography.SHA256.Create()) {
             var sum = sha.ComputeHash(Encoding.UTF8.GetBytes(text));
@@ -217,8 +218,10 @@ public static class Pdf {
         p.Text(Page.M + 322, y, "ERASED", 7.5f, true, Grey);
         p.Right(Page.W - Page.M - 2, y, "RESULT", 7.5f, true, Grey);
         y -= 8; p.Rule(Page.M, y, Page.W - 2 * Page.M, Ink); y -= 18;
+        int listed = 0;
         foreach (var r in records) {
-            if (y < 190) break;
+            if (y < 208) { p.Text(Page.M + 2, y, "and " + (records.Count - listed) + " more, each on its own page", 9.5f, false, Grey); y -= 28; break; }
+            listed++;
             var verdict = Verdict(r);
             p.Text(Page.M + 2, y, (Text_.Name(r) == "" ? r.Model : Text_.Name(r) + " " + r.Tb + "TB"), 9.5f, true, Ink);
             p.Text(Page.M + 232, y, r.Serial, 9.5f, false, Grey);

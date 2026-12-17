@@ -25,7 +25,7 @@ partial class MainForm {
         f.Controls.Add(new Plate(24, 94, 472, 80, Theme.Surface, (g, p) => {
             Theme.Box(g, new RectangleF(.5f, .5f, p.Width - 1.5f, p.Height - 1.5f), 12, Theme.Raised, Theme.Line);
             Theme.Text(g, "Disk " + d.Number + "   " + d.Model, 15, true, Theme.Fg, new Rectangle(Theme.U(16), Theme.U(14), p.Width - Theme.U(24), Theme.U(22)));
-            Theme.Text(g, d.Tb + " TB     Serial " + d.Serial + "     " + d.Letters, 12.5f, false, Theme.Dim, new Rectangle(Theme.U(16), Theme.U(46), p.Width - Theme.U(24), Theme.U(20)));
+            Theme.Text(g, d.Tb + " TB     Serial " + Text_.Mask(d.Serial) + "     " + d.Letters, 12.5f, false, Theme.Dim, new Rectangle(Theme.U(16), Theme.U(46), p.Width - Theme.U(24), Theme.U(20)));
         }));
         int y = 184;
         foreach (var line in warn) {
@@ -276,13 +276,13 @@ partial class MainForm {
         { "Full erase", "Removes the partitions, writes zeros to every sector the drive will let Windows reach, then reads the whole drive back and checks every byte is zero. Hours. It cannot be undone." },
         { "Check it is empty", "Reads the whole drive and confirms every sector is still zero. Writes nothing. Use it on a drive you erased weeks ago, or one another tool erased, before you let it go." },
         { "Health details", "Everything the drive reports about itself: temperature, hours, and every SMART attribute, like CrystalDiskInfo." },
-        { "PDF report", "A one page record of what was done to this drive and what it reported, with the serial number masked. Export all makes one file for every drive, with a summary at the front." },
+        { "PDF report", "A one page certificate of what was done to this drive and what it reported. The serial number is printed in full here, and only here, so the drive can be identified. Export all makes one file for every drive, with a summary at the front." },
         { "Write listing", "Builds an eBay title and description from the drive's own readings. Only offered once a drive has passed a test." },
         { "Open log", "The full activity log for this drive, as a text file." },
         { "Active and Archive", "Active is what is plugged in now. Archive is every drive you have worked on before, in folders by the day you erased it. Archived drives keep their report, listing and log." },
         { "Remove from archive", "Deletes what this PC saved about a drive: its results and its log. The drive is never touched, and PDFs you have already exported are kept." },
         { "Safe to pass on", "Shown once a drive has been erased. It means the read-back confirmed every sector is zero, and the drive reports no retired sectors and no hidden area, so there is nowhere data could be hiding." },
-        { "Not fully cleared", "The erase worked, but this drive has retired some sectors as bad, or hides an area from Windows. No overwriting tool can reach those. If the drive held anything sensitive, destroy it rather than pass it on." },
+        { "Not fully cleared", "The erase worked, but this drive has retired some sectors as bad, hides an area from Windows, or is an SSD. No overwriting tool can reach those. If the drive held anything sensitive, destroy it rather than pass it on." },
         { "If the drive held sensitive data", "Overwriting is the right method for a healthy hard drive and this app proves it worked. For a drive that is not fully cleared, or anything you cannot afford to get wrong, destroy the drive. Overwriting cannot be trusted on an SSD at all." } };
 
     public Sheet HelpWindow() {
