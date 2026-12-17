@@ -21,7 +21,7 @@ partial class MainForm {
         var hidden = HiddenArea(c, out looked, out why);
         if (hidden != null) warn.Add("The drive reports a " + hidden + ". Sectors hidden from Windows will not be erased.");
         int w = warn.Count * 44;
-        var f = new Sheet("Confirm full erase", 520, 652 + w);
+        var f = new Sheet("Confirm full erase", 520, 636 + w);
         f.Heading("Erase this drive?", "Everything on it is destroyed. This cannot be undone.", Theme.Red, "erase");
         f.Controls.Add(new Plate(24, 94, 472, 80, Theme.Surface, (g, p) => {
             Theme.Box(g, new RectangleF(.5f, .5f, p.Width - 1.5f, p.Height - 1.5f), 12, Theme.Raised, Theme.Line);
@@ -98,7 +98,7 @@ partial class MainForm {
         });
     }
     Sheet WelcomeWindow() {
-        var f = new Sheet("Before you use Drive Bosher", 560, 528);
+        var f = new Sheet("Before you use Drive Bosher", 560, 537);
         f.Heading("This app permanently destroys data", "Read this before you start.", Theme.Red, "warn");
         f.Controls.Add(Listed("Before you start", Theme.Red, new[] { "A full erase cannot be undone or recovered.", "Unplug every drive you do not want to erase.", "Back up anything you need first.",
             "Only erase drives you own or have permission to erase.", "Do not unplug a drive or shut down the PC during a job." }, 94));
@@ -123,12 +123,13 @@ partial class MainForm {
     public Form ListingWindow(Record r) {
         var f = new Sheet("eBay listing", 920, 852);
         f.Heading("eBay listing", "Built from this drive's readings. Edit anything before you copy it.", Theme.Accent, "tag");
-        var count = f.Say(Theme.Spaced("TITLE") + "   (" + Text_.Title(r).Length + " of 80)", 24, 100, 400, 20, Theme.Dim, 11, true);
+        var count = f.Say("TITLE   (" + Text_.Title(r).Length + " of 80)", 24, 100, 400, 20, Theme.Dim, 11, true);
         var title = new Field(24, 122, 872, 42); title.Box.MaxLength = 80;
-        f.Say(Theme.Spaced("EXTRAS") + "   (included items, condition)", 24, 176, 500, 20, Theme.Dim, 11, true);
+        f.Say("EXTRAS   (included items, condition)", 24, 176, 500, 20, Theme.Dim, 11, true);
         var extras = new Field(24, 198, 872, 48);
         f.Say(Theme.Spaced("DESCRIPTION"), 24, 262, 300, 20, Theme.Dim, 11, true);
         var desc = new Field(24, 284, 430, 342, true);
+        desc.Box.ScrollBars = ScrollBars.Vertical; // the description runs past the box, so show that there is more
         f.Say(Theme.Spaced("ITEM SPECIFICS"), 466, 262, 300, 20, Theme.Dim, 11, true);
         foreach (var c in new Control[] { title, extras, desc }) f.Controls.Add(c);
 
@@ -144,16 +145,16 @@ partial class MainForm {
         }));
         f.Controls.Add(new Plate(24, 642, 872, 54, Theme.Surface, (g, p) => {
             Theme.Box(g, new RectangleF(.5f, .5f, p.Width - 1.5f, p.Height - 1.5f), 11, Theme.Tint(Theme.Accent, Theme.Surface, .07), Theme.Line);
-            Icons.Draw(g, "download", new RectangleF(Theme.U(16), Theme.U(18), Theme.U(18), Theme.U(18)), Theme.Accent);
+            Icons.Draw(g, "parcel", new RectangleF(Theme.U(16), Theme.U(18), Theme.U(18), Theme.U(18)), Theme.Accent);
             Theme.Text(g, Theme.Spaced("POSTAGE"), 10.5f, true, Theme.Dim, new Rectangle(Theme.U(44), Theme.U(10), Theme.U(400), Theme.U(18)));
             Theme.Text(g, Text_.Postage(r), 12.5f, true, Theme.Fg, new Rectangle(Theme.U(44), Theme.U(28), Theme.U(700), Theme.U(20)));
         }));
 
-        f.Say(Theme.Spaced("YOUR PRICE"), 24, 708, 170, 20, Theme.Dim, 11, true);
+        f.Say("YOUR PRICE", 24, 708, 170, 20, Theme.Dim, 11, true);
         var price = new Field(24, 730, 160, 42); price.Box.Text = r.Price;
-        f.Say(Theme.Spaced("COUNTRY OF MANUFACTURE"), 208, 708, 250, 20, Theme.Dim, 11, true);
+        f.Say("COUNTRY OF MANUFACTURE", 208, 708, 250, 20, Theme.Dim, 11, true);
         var country = new Field(208, 730, 240, 42); country.Box.Text = r.Country == "" ? Seen(r) : r.Country; country.Box.MaxLength = 40;
-        f.Say(Theme.Spaced("QUANTITY"), 472, 708, 120, 20, Theme.Dim, 11, true);
+        f.Say("QUANTITY", 472, 708, 120, 20, Theme.Dim, 11, true);
         var many = new Field(472, 730, 80, 42); many.Box.Text = Math.Max(1, r.Quantity).ToString(); many.Box.MaxLength = 2;
         f.Controls.Add(price); f.Controls.Add(country); f.Controls.Add(many);
         var seen = Before(r);
@@ -170,7 +171,7 @@ partial class MainForm {
             desc.Box.Text = Text_.Description(r, extras.Box.Text).Replace("\r\n", "\n").Replace("\n", Environment.NewLine);
             f.Invalidate(true);
         };
-        title.Box.TextChanged += delegate { count.Text = Theme.Spaced("TITLE") + "   (" + title.Box.Text.Length + " of 80)"; };
+        title.Box.TextChanged += delegate { count.Text = "TITLE   (" + title.Box.Text.Length + " of 80)"; };
         extras.Box.TextChanged += delegate { build(); };
         country.Box.TextChanged += delegate { build(); };
         many.Box.TextChanged += delegate { build(); };
@@ -224,35 +225,34 @@ partial class MainForm {
 
 partial class MainForm {
     public void SettingsWindow() {
-        var f = new Sheet("Settings", 520, 660);
+        var f = new Sheet("Settings", 520, 690);
         f.Heading("Settings", "These are remembered between sessions.", Theme.Accent, "gear");
         var sound = new Check("Play a sound when a job finishes") { Left = Theme.U(24), Top = Theme.U(104), Checked = prefs.Sound };
         var flash = new Check("Flash the taskbar button when a job finishes") { Left = Theme.U(24), Top = Theme.U(140), Checked = prefs.Flash };
         var hold = new Check("Stop Windows restarting while a job is running") { Left = Theme.U(24), Top = Theme.U(176), Checked = prefs.HoldRestart };
         var heat = new Check("Watch the temperature during an erase") { Left = Theme.U(24), Top = Theme.U(212), Checked = prefs.Heat };
         foreach (var c in new[] { sound, flash, hold, heat }) f.Controls.Add(c);
-        f.Say("Warm at", 50, 259, 70, 22, Theme.Dim);
-        var warm = new Field(112, 250, 66, 38); warm.Box.Text = prefs.Warm.ToString();
-        f.Say("°C,   hot at", 188, 258, 90, 22, Theme.Dim);
-        var hot = new Field(280, 250, 66, 38); hot.Box.Text = prefs.Hot.ToString();
-        f.Say("°C", 356, 258, 40, 22, Theme.Dim);
+        f.Say("WARM AT (°C)", 60, 248, 108, 18, Theme.Dim, 11, true);
+        var warm = new Field(60, 268, 100, 38); warm.Box.Text = prefs.Warm.ToString();
+        f.Say("HOT AT (°C)", 176, 248, 108, 18, Theme.Dim, 11, true);
+        var hot = new Field(176, 268, 100, 38); hot.Box.Text = prefs.Hot.ToString();
         f.Controls.Add(warm); f.Controls.Add(hot);
         EventHandler usable = delegate { warm.Enabled = hot.Enabled = heat.Checked; };
         heat.CheckedChanged += usable; usable(null, null);
-        var heading = f.Say("", 24, 312, 460, 20, Theme.Dim, 10.5f, true);
+        var heading = f.Say("", 24, 332, 460, 20, Theme.Dim, 10.5f, true);
         var tone = new Palette { Index = prefs.Tone };
-        tone.SetBounds(Theme.U(22), Theme.U(336), Theme.U(44) * Accents.Names.Length, Theme.U(44));
+        tone.SetBounds(Theme.U(22), Theme.U(356), Theme.U(44) * Accents.Names.Length, Theme.U(44));
         f.Controls.Add(tone);
         Action name = delegate { heading.Text = Theme.Spaced("ACCENT COLOUR") + "      " + Accents.Names[tone.Index]; };
         name();
         tone.Picked += delegate { Theme.Tone = tone.Index; name(); Restyle(); f.Invalidate(true); };
-        f.Say(Theme.Spaced("FOR THE CERTIFICATE"), 24, 396, 440, 20, Theme.Dim, 10.5f, true);
-        f.Say(Theme.Spaced("YOUR NAME"), 24, 426, 240, 20, Theme.Dim, 11, true);
-        var who = new Field(24, 448, 472, 40); who.Box.Text = prefs.Who; who.Box.MaxLength = 60;
-        f.Say(Theme.Spaced("ORGANISATION"), 24, 498, 240, 20, Theme.Dim, 11, true);
-        var org = new Field(24, 520, 472, 40); org.Box.Text = prefs.Org; org.Box.MaxLength = 60;
+        f.Say(Theme.Spaced("FOR THE CERTIFICATE"), 24, 424, 440, 20, Theme.Dim, 10.5f, true);
+        f.Say("YOUR NAME", 24, 454, 240, 18, Theme.Dim, 11, true);
+        var who = new Field(24, 474, 472, 40); who.Box.Text = prefs.Who; who.Box.MaxLength = 60;
+        f.Say("ORGANISATION", 24, 526, 240, 18, Theme.Dim, 11, true);
+        var org = new Field(24, 546, 472, 40); org.Box.Text = prefs.Org; org.Box.MaxLength = 60;
         f.Controls.Add(who); f.Controls.Add(org);
-        f.Say("Printed on the certificate, with a line to sign.", 24, 570, 450, 22, Theme.Dim, 12);
+        f.Say("Printed on the certificate, with a line to sign.", 24, 596, 450, 22, Theme.Dim, 12);
         if (demo) { f.StartPosition = FormStartPosition.Manual; f.Location = new Point(0, 0); }
         var save = new Btn("Save", Kind.Primary) { DialogResult = DialogResult.OK };
         var cancel = new Btn("Cancel") { DialogResult = DialogResult.Cancel };
@@ -275,7 +275,7 @@ partial class MainForm {
         { "Quick SMART test", "Asks the drive to check itself for a couple of minutes. Nothing is written or changed. A quick way to spot a drive that is already failing." },
         { "Full SMART test", "The same thing, but the drive reads its whole surface. Hours on a big drive. This is the test worth quoting in a listing." },
         { "Full erase", "Removes the partitions, erases the drive with the method you pick, then reads the whole drive back and checks every byte is zero. Hours. It cannot be undone." },
-        { "Which erase method", "One pass of zeros is the right choice for a healthy hard drive. Three passes is no safer and takes twice as long, so use it only when a contract asks for it. Drive sanitize hands the job to the drive's own firmware, which also reaches sectors the drive has retired and areas hidden from Windows. It needs a direct SATA connection, cannot be stopped once started, and has not yet been tried on real hardware." },
+        { "Which erase method", "One pass of zeros is the right choice for a healthy hard drive. Three passes is no safer and takes twice as long, so use it only when a contract asks for it. Drive sanitise hands the job to the drive's own firmware, which also reaches sectors the drive has retired and areas hidden from Windows. It needs a direct SATA connection, cannot be stopped once started, and has not yet been tried on real hardware." },
         { "Check it is empty", "Reads the whole drive and confirms every sector is still zero. Writes nothing. Use it on a drive you erased weeks ago, or one another tool erased, before you let it go." },
         { "Health details", "Everything the drive reports about itself: temperature, hours, and every SMART attribute, like CrystalDiskInfo." },
         { "PDF report", "A one page certificate of what was done to this drive and what it reported. The serial number is printed in full here, and only here, so the drive can be identified. Export all makes one file for every drive, with a summary at the front." },
@@ -283,13 +283,13 @@ partial class MainForm {
         { "Open log", "The full activity log for this drive, as a text file." },
         { "Active and Archive", "Active is what is plugged in now. Archive is every drive you have worked on before, in folders by the day you erased it. Archived drives keep their report, listing and log." },
         { "Remove from archive", "Deletes what this PC saved about a drive: its results and its log. The drive is never touched, and PDFs you have already exported are kept." },
-        { "Safe to pass on", "Shown once a drive has been erased. The read-back confirmed every sector is zero, and either the drive reports no retired sectors and no hidden area, or Drive sanitize reached those too. There is nowhere data could be hiding." },
-        { "Not fully cleared", "The erase worked, but this drive has retired some sectors as bad, hides an area from Windows, or is an SSD, and it was overwritten rather than sanitized. Overwriting cannot reach those. If the drive held anything sensitive, destroy it rather than pass it on." },
-        { "Cannot say for certain", "The erase worked, but the drive did not report how many sectors it has retired, so there is no way to rule them out. This usually means smartmontools is missing or the USB adapter hides SMART. Install smartmontools or connect the drive directly, choose Refresh drives, then run Check it is empty." },
-        { "If the drive held sensitive data", "Overwriting is the right method for a healthy hard drive and this app proves it worked. Overwriting cannot be trusted on an SSD at all: use Drive sanitize where the drive supports it. For a drive that is not fully cleared, or anything you cannot afford to get wrong, destroy the drive." } };
+        { "Safe to pass on", "Shown once a drive has been erased. The read-back confirmed every sector is zero, and either the drive reports no retired sectors and no hidden area, or Drive sanitise reached those too. There is nowhere data could be hiding." },
+        { "Not fully cleared", "The erase worked, but this drive has retired some sectors as bad, hides an area from Windows, or is an SSD, and it was overwritten rather than sanitised. Overwriting cannot reach those. If the drive held anything sensitive, destroy it rather than pass it on." },
+        { "Cannot say for certain", "The erase worked, but the drive did not report how many sectors it has retired, so there is no way to rule them out. This usually means smartmontools is missing or the USB adapter hides SMART. Install smartmontools or connect the drive directly, choose Refresh, then run Check it is empty." },
+        { "If the drive held sensitive data", "Overwriting is the right method for a healthy hard drive and this app proves it worked. Overwriting cannot be trusted on an SSD at all: use Drive sanitise where the drive supports it. For a drive that is not fully cleared, or anything you cannot afford to get wrong, destroy the drive." } };
 
     public Sheet HelpWindow() {
-        var f = new Sheet("What the buttons do", 620, 660);
+        var f = new Sheet("What the buttons do", 620, 650);
         f.Heading("What the buttons do", "A plain English guide to every action.", Theme.Accent, "help");
         var lines = new List<KeyValuePair<bool, string>>();
         using (var g = CreateGraphics())
@@ -332,7 +332,7 @@ partial class MainForm {
         var looks = demo
             ? new List<Look> { new Look("Windows", "Demo mode: nothing was really checked", 1) }
             : SelfCheck.Run(root, Smartctl(), Signed(Winget, "Microsoft Corporation"));
-        var f = new Sheet("Check this PC", 620, 160 + looks.Count * 46 + 70);
+        var f = new Sheet("Check this PC", 620, 184 + looks.Count * 46);
         f.Heading("Check this PC", "What the app needs, and whether this PC has it.", Theme.Accent, "shield");
         for (int i = 0; i < looks.Count; i++) {
             var look = looks[i];

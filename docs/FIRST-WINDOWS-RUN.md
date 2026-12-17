@@ -16,7 +16,7 @@ wrong, keep the evidence listed under it, and fix that before going on.
 ## BEFORE YOU START
 
 - **Use v1.1 or later.** Download `DriveBosher.zip` from the v1.1 release, or run
-  `sh build.sh`. v1.0 does not have the fixes to sanitize, the verdicts and serial masking.
+  `sh build.sh`. v1.0 does not have the fixes to sanitise, the verdicts and serial masking.
   The window title should read **Drive Bosher 1.1**.
 - **Put the exe somewhere only administrators can write to**, such as
   `C:\Program Files\DriveBosher\`. It runs elevated and is unsigned.
@@ -126,7 +126,7 @@ None of these stop you going on to step 3, but note them.
 writes nothing.
 
 1. Plug in the step 4 drive, the one with a few files on it. A USB dock is fine here.
-2. Press **Refresh drives**. It should appear as a card, showing `Disk N` and the serial
+2. Press **Refresh**. It should appear as a card, showing `Disk N` and the serial
    masked as `****1234`. Its letter (e.g. `E:`) should show in the detail line.
 3. If smartmontools is installed, wait for the card to finish **READING**, then open
    **Health details** and compare model, hours, temperature, reallocated and pending sectors with
@@ -146,7 +146,7 @@ catches data.
 - `ERROR: Disk size does not match the selected drive.` Windows reports two different sizes
   for the same drive. Note the drive model and whether it was on USB or SATA.
 - `ERROR: Read error at byte 0: …`. The raw read was refused. Note the Windows message.
-- `ERROR: This disk has changed or is locked. Click Refresh drives.` The drive identity
+- `ERROR: This disk has changed or is locked. Click Refresh.` The drive identity
   check did not match. Refresh and try once more; if it repeats, note it.
 
 **Optional, for confidence:** if you have a factory-new drive, Check it is empty on that
@@ -227,7 +227,7 @@ If Windows pops up **"You need to format the disk"** or Disk Management offers t
 
 ## 5. ATA SANITIZE, OVER DIRECT SATA
 
-This is the first time the sanitize code will talk to a real drive. The way it reads the
+This is the first time the sanitise code will talk to a real drive. The way it reads the
 drive's progress was fixed in v1.1 to match the ATA standard, so do not use v1.0 for this. It still has only been checked on paper.
 
 **Set up:**
@@ -237,23 +237,23 @@ drive's progress was fixed in v1.1 to match the ATA standard, so do not use v1.0
 2. In the BIOS, the SATA mode should be **AHCI**, not RAID or Intel RST.
 3. Fully power on from cold. If the drive has been through a sleep, that is fine too: a
    sleep and wake often clears a BIOS freeze.
-4. Press **Refresh drives**. In Device Manager, the drive should sit under the SATA AHCI
+4. Press **Refresh**. In Device Manager, the drive should sit under the SATA AHCI
    controller, not under USB.
 
 **Run it:**
 
-1. **Full erase**, choose **Drive sanitize**, confirm as before.
+1. **Full erase**, choose **Drive sanitise**, confirm as before.
 2. The first thing the app does is ask the drive whether it supports SANITIZE. This happens
    **before** the partitions are removed, so if it fails here nothing has been erased.
 
 **What failure looks like at the support check** (nothing is erased; the verdict will still
 read "Not erased: the erase failed", which is correct):
 
-- `This drive cannot be sanitized here: the drive or its adapter refused the SANITIZE
+- `This drive cannot be sanitised here: the drive or its adapter refused the SANITIZE
   command (…)`. Windows or the adapter would not pass the command. Check it is on a
   motherboard port in AHCI mode. If it is, Windows itself may be blocking the command; note
   the message in brackets.
-- `This drive cannot be sanitized here: the drive reported an error for SANITIZE STATUS`.
+- `This drive cannot be sanitised here: the drive reported an error for SANITIZE STATUS`.
   The drive does not support SANITIZE. Many consumer hard drives do not. Try another model.
 
 **What failure looks like once it starts:**
@@ -262,18 +262,18 @@ read "Not erased: the erase failed", which is correct):
   it, and try again.
 - `The drive would not start SANITIZE: …`. The partitions are already gone at this point,
   so the drive is blank to Windows but not erased. Finish it with a Clear.
-- `The drive reports the sanitize failed, and it may now refuse reads and writes…`. The drive
-  itself says it did not finish. Try Drive sanitize once more. If that is refused too, the
+- `The drive reports the sanitise failed, and it may now refuse reads and writes…`. The drive
+  itself says it did not finish. Try Drive sanitise once more. If that is refused too, the
   drive should be destroyed, not sold.
-- `The drive stopped answering while it sanitized…`. The app gave up watching after a minute
+- `The drive stopped answering while it sanitised…`. The app gave up watching after a minute
   with no reply, but the drive may still be working. See **If it seems stuck** below.
 
 **What good looks like:**
 
-- Log: `Asking the drive to sanitize itself (ATA SANITIZE OVERWRITE)`, then the card reads
-  **SANITIZING** and the bar moves slowly and steadily for about as long as one write pass
+- Log: `Asking the drive to sanitise itself (ATA SANITIZE OVERWRITE)`, then the card reads
+  **SANITISING** and the bar moves slowly and steadily for about as long as one write pass
   would take. It cannot be stopped, and the app says so.
-- Then `The drive reports the sanitize finished without error`, `Reading back`, and
+- Then `The drive reports the sanitise finished without error`, `Reading back`, and
   `Read-back checked … every one a zero`.
 - Verdict **Safe to pass on**, with the Purge wording, and the certificate shows **NIST SP
   800-88 Purge (ATA Sanitize)**.
@@ -281,7 +281,7 @@ read "Not erased: the erase failed", which is correct):
 
 **If it seems stuck:** if the bar has not moved for well over the expected time, or the app
 says the drive stopped answering, do not unplug the drive. A drive that loses power
-mid-sanitize resumes when it next powers on and refuses reads until it finishes. Leave the
+mid-sanitise resumes when it next powers on and refuses reads until it finishes. Leave the
 PC on for another hour or two (close the app from Task Manager if it is still waiting), then
 run **Check it is empty** on that drive. Note how long it ran and what the bar showed.
 

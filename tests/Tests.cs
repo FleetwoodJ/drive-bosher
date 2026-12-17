@@ -63,7 +63,7 @@ static class Tests {
         asked.HiddenChecked = true;
         Check(Pdf.Fingerprint(asked) != Pdf.Fingerprint(notAsked), "the fingerprint covers whether hidden areas were checked");
 
-        Console.WriteLine("ATA sanitize command, built without a drive");
+        Console.WriteLine("ATA sanitise command, built without a drive");
         byte[] cur, prev;
         Ata.TaskFiles(Ata.OverwriteExt, Ata.OverwriteCount(1), Ata.OverwriteLba(0), Ata.SanitizeCommand, out cur, out prev);
         Check(cur[6] == 0xB4, "the command byte is SANITIZE DEVICE");
@@ -92,7 +92,7 @@ static class Tests {
         Check(Erasure.Long_(Erasure.Clear3, 12000000000000L).Contains("hours") && Erasure.Risky(Erasure.Purge) && !Erasure.Risky(Erasure.Clear),
             "the slow one says so and the risky one is flagged");
         var purged = new Record { EraseResult = "Passed", TestResult = "Passed", Healthy = true, Mode = Erasure.Purge, Reallocated = 9, Hidden = "HPA" };
-        Check(Safety.Of(purged) == Safety.Clean, "a sanitized drive is clean even with retired sectors");
+        Check(Safety.Of(purged) == Safety.Clean, "a sanitised drive is clean even with retired sectors");
         var wiped = new Record { EraseResult = "Passed", TestResult = "Passed", Healthy = true, Mode = Erasure.Clear, Reallocated = 9 };
         Check(Safety.Of(wiped) == Safety.Risk, "an overwritten drive with retired sectors is not");
         var ssd = new Record { EraseResult = "Passed", Healthy = true, Mode = Erasure.Clear, Reallocated = 0, Pending = 0, Rpm = 0 };

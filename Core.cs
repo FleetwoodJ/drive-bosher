@@ -99,16 +99,16 @@ public static class Safety {
         switch (Of(r)) {
             case Clean:
                 return r.Mode == Erasure.Purge
-                    ? "The drive sanitized itself from its own firmware, which reaches retired sectors and hidden areas that overwriting cannot, and the whole drive then read back as zeros. This is what NIST calls Purge."
+                    ? "The drive sanitised itself from its own firmware, which reaches retired sectors and hidden areas that overwriting cannot, and the whole drive then read back as zeros. This is what NIST calls Purge."
                     : r.HiddenChecked
                     ? "Every sector that has ever held data was overwritten with zeros and read back. The drive reports no retired sectors and no hidden area, so nothing was left behind."
                     : "Every sector Windows can reach was overwritten with zeros and read back, and the drive reports no retired sectors. It could not be asked about hidden areas, which is usual over USB. Connect it straight to SATA and run Check it is empty to rule them out.";
             case Risk:
-                if (Solid(r)) return "This is a solid state drive. It keeps spare copies of old data in flash that overwriting never reaches. If this drive held anything sensitive, destroy it, or use Drive sanitize or the maker's own secure erase.";
+                if (Solid(r)) return "This is a solid state drive. It keeps spare copies of old data in flash that overwriting never reaches. If this drive held anything sensitive, destroy it, or use Drive sanitise or the maker's own secure erase.";
                 if (r.Hidden != "") return "The drive reports a " + r.Hidden + ", an area hidden from Windows that overwriting cannot reach. If this drive held anything sensitive, destroy it instead of passing it on.";
                 return "This drive has retired " + Text_.V((r.Reallocated ?? 0) + (r.Pending ?? 0)) + " sector(s) as bad. Overwriting cannot reach a retired sector, so old data may still sit there. If this drive held anything sensitive, destroy it instead of passing it on.";
             case Unknown:
-                return "The erase passed, but the drive has not reported how many sectors it has retired, so there is no way to say none were left behind. If smartmontools is missing, install it, choose Refresh drives, then run Check it is empty.";
+                return "The erase passed, but the drive has not reported how many sectors it has retired, so there is no way to say none were left behind. If smartmontools is missing, install it, choose Refresh, then run Check it is empty.";
             default:
                 return "Until the drive has been erased and read back, assume everything that was on it is still there.";
         }
@@ -120,18 +120,18 @@ public static class Erasure {
     public const string Clear = "clear", Clear3 = "clear3", Purge = "purge";
     public static readonly string[] All = { Clear, Clear3, Purge };
 
-    public static string Short(string mode) { return mode == Clear ? "One pass of zeros" : mode == Clear3 ? "Three passes" : "Drive sanitize"; }
+    public static string Short(string mode) { return mode == Clear ? "One pass of zeros" : mode == Clear3 ? "Three passes" : "Drive sanitise"; }
     public static string Under(string mode) { return mode == Clear ? "the usual choice" : mode == Clear3 ? "only if asked for" : "the drive does it"; }
     public static string Title(string mode) {
         return mode == Clear ? "ONE PASS OF ZEROS  ·  NIST 800-88 CLEAR"
-            : mode == Clear3 ? "THREE PASSES  ·  RANDOM, RANDOM, ZEROS" : "DRIVE SANITIZE  ·  NIST 800-88 PURGE";
+            : mode == Clear3 ? "THREE PASSES  ·  RANDOM, RANDOM, ZEROS" : "DRIVE SANITISE  ·  NIST 800-88 PURGE";
     }
     public static string What(string mode) {
         return mode == Clear ? "Writes zeros over every sector Windows can reach, then reads the whole drive back to prove every byte is zero."
             : mode == Clear3 ? "Writes random data twice and then zeros, then reads the whole drive back to prove every byte is zero."
             : "Hands the job to the drive's own firmware, which can reach sectors Windows cannot, then reads the whole drive back.";
     }
-    // Rough, from about 180 MB/s over SATA. The drive's own sanitize runs nearer an hour per terabyte.
+    // Rough, from about 180 MB/s over SATA. The drive's own sanitise runs nearer an hour per terabyte.
     public static string Long_(string mode, long size) {
         if (size <= 0) return "";
         double write = size / 180e6 / 3600, inside = size / 277e6 / 3600;
@@ -157,6 +157,14 @@ public static class Erasure {
 }
 
 public static class Text_ {
+    // The name a job goes by in the activity panel, from the marker the log file keeps
+    public static string JobName(string job) {
+        job = job.Trim();
+        if (job == "ERASING") return "Full erase";
+        if (job == "VERIFYING") return "Check it is empty";
+        if (job == "") return "Job";
+        return (job[0] + job.Substring(1).ToLower()).Replace("smart", "SMART");
+    }
     public static string Mask(string serial) { return serial.Length < 4 ? "****" : "****" + serial.Substring(serial.Length - 4); }
     public static string V(long? n) { return n == null ? "-" : n.Value.ToString("N0"); }
 
@@ -176,7 +184,7 @@ public static class Text_ {
     public static int Warm = 50, Hot = 60;
     public static int TempLevel(long? c) { return c >= Hot ? 2 : c >= Warm ? 1 : 0; }
 
-    public const string Version = "1.1";
+    public const string Version = "1.2";
     public const string Tool = "Drive Bosher " + Version;
     public static string Maker(string model) {
         var m = model.ToUpper();
@@ -292,11 +300,13 @@ public static class Text_ {
         b.AppendLine("- Capacity: " + r.Tb + "TB");
         if (r.Rpm > 0) b.AppendLine("- Speed: " + r.Rpm + "RPM");
         if (Cmr(r)) b.AppendLine("- Recording: CMR (not SMR)");
-        b.AppendLine("- Power-on hours: " + V(r.Hours));
-        b.AppendLine("- Power-on count: " + V(r.Cycles));
-        b.AppendLine("- Reallocated sectors: " + V(r.Reallocated));
-        b.AppendLine("- Pending sectors: " + V(r.Pending));
-        b.AppendLine("- Reported uncorrectable errors: " + V(r.Uncorrectable));
+        // a reading the drive did not give is left out, rather than printed as a bare dash
+        Action<string, long?> fact = (k, v) => { if (v != null) b.AppendLine("- " + k + ": " + V(v)); };
+        fact("Power-on hours", r.Hours);
+        fact("Power-on count", r.Cycles);
+        fact("Reallocated sectors", r.Reallocated);
+        fact("Pending sectors", r.Pending);
+        fact("Reported uncorrectable errors", r.Uncorrectable);
         if (r.Quantity > 1) {
             b.AppendLine();
             b.AppendLine(r.Quantity + " available. You are buying ONE drive; the price is per drive.");

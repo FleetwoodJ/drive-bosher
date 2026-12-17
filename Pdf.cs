@@ -82,7 +82,7 @@ public static class Pdf {
     // The summary covers drives erased in different ways, so it names no one method
     static void Footer(Page p, int number, int of, double y) {
         Footer(p, number, of, y, "Each drive's own page names the method used. Every erase ends with a full read-back to confirm every byte is zero.",
-            "Overwriting cannot reach sectors a drive has retired, an area hidden from Windows, or the spare flash in an SSD. Drive sanitize can.");
+            "Overwriting cannot reach sectors a drive has retired, an area hidden from Windows, or the spare flash in an SSD. Drive sanitise can.");
     }
     static void Footer(Page p, int number, int of, double y, string method, string limits) {
         // Wrapped to the box, which grows downwards for each extra line

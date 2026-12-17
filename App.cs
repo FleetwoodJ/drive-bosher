@@ -97,7 +97,9 @@ partial class MainForm : Form {
     readonly FlowLayoutPanel cards = new FlowLayoutPanel();
     readonly ScrollList log = new ScrollList();
     readonly List<Entry> entries = new List<Entry>();
-    class Entry { public string Time = "", Who = "", Text = ""; public Color Colour; }
+    class Entry { public string Key = "", Time = "", Who = "", Text = ""; public Color Colour; }
+    // The activity panel shows only the selected drive's lines
+    List<Entry> ForCard() { var c = detail == null ? null : detail.Card; return c == null ? new List<Entry>() : entries.Where(e => e.Key == c.Rec.Key).ToList(); }
     readonly Label sub = new Label();
     Btn install, themeButton, gearButton, helpButton; Panel side, brand, tools; Scroller scroller; Detail detail; Label name;
     readonly ToolTip tip = new ToolTip();
@@ -133,14 +135,20 @@ partial class MainForm : Form {
 
         tools = new Panel { Dock = DockStyle.Bottom };
         install = new Btn("Install Smart Monitoring Tools", Kind.Warning, delegate { InstallSmartctl(); }, "download");
-        var refresh = new Btn("Refresh drives", Kind.Secondary, delegate { Reload(); }, "refresh");
-        var export = new Btn("Export all (PDF)", Kind.Primary, delegate { ExportAll(); }, "download");
-        foreach (var b in new[] { install, refresh, export }) { b.Width = U(248); tools.Controls.Add(b); }
+        var refresh = new Btn("Refresh", Kind.Secondary, delegate { Reload(); }, "refresh");
+        var export = new Btn("Export all", Kind.Primary, delegate { ExportAll(); }, "download");
+        install.Width = U(248);
+        // Refresh and Export share a row, so the drive list keeps the room
+        refresh.Width = U(112); export.Width = U(128);
+        foreach (var b in new[] { install, refresh, export }) tools.Controls.Add(b);
+        tip.SetToolTip(refresh, "Look again for plugged-in drives.");
+        tip.SetToolTip(export, "One PDF with a certificate for every drive, and a summary at the front.");
         var stamp = new Label { Text = "Version " + Text_.Version, Font = Theme.Font(10.5f), AutoSize = true, BackColor = Color.Transparent };
         stamp.Name = "stamp"; tools.Controls.Add(stamp);
         Action stack = () => {
             int y = U(16);
-            foreach (var b in new[] { install, refresh, export }) { if (b == install && !showInstall) continue; b.Location = new Point(U(20), y); y += U(50); }
+            if (showInstall) { install.Location = new Point(U(20), y); y += U(50); }
+            refresh.Location = new Point(U(20), y); export.Location = new Point(U(140), y); y += U(50);
             stamp.Location = new Point(U(22), y + U(4));
             tools.Height = y + U(28);
         };
@@ -154,18 +162,21 @@ partial class MainForm : Form {
         side.Controls.Add(scroller); side.Controls.Add(tools); side.Controls.Add(brand);
 
         log.RowHeight = Theme.U(21); log.Pad = Theme.U(2); log.Stick = true;
-        log.Count = delegate { return entries.Count; };
+        log.Count = delegate { return ForCard().Count; };
         log.Row = delegate(Graphics g, int i, Rectangle r) {
-            var row = entries[i];
+            var all = ForCard(); if (i >= all.Count) return;
+            var row = all[i];
             using (var mono = new Font("Consolas", 11.5f * Theme.K, GraphicsUnit.Pixel))
                 TextRenderer.DrawText(g, row.Time, mono, new Rectangle(r.X + Theme.U(2), r.Y, Theme.U(64), r.Height), Theme.Dim, TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
-            Theme.Text(g, row.Who, 11.5f, false, Theme.Dim, new Rectangle(r.X + Theme.U(70), r.Y, Theme.U(54), r.Height), TextFormatFlags.VerticalCenter);
-            Theme.Text(g, row.Text, 12, false, row.Colour, new Rectangle(r.X + Theme.U(128), r.Y, r.Width - Theme.U(130), r.Height), TextFormatFlags.VerticalCenter);
+            // a job's opening marker reads as a plain heading rather than "=== ERASING"
+            bool start = row.Text.StartsWith("=== ");
+            var text = start ? Text_.JobName(row.Text.Substring(4)) + " started" : row.Text;
+            Theme.Text(g, text, 12, start, start ? Theme.Accent : row.Colour, new Rectangle(r.X + Theme.U(76), r.Y, r.Width - Theme.U(78), r.Height), TextFormatFlags.VerticalCenter);
         };
         detail = new Detail(this, log);
         themeButton = new Btn("", Kind.Secondary, delegate { Theme.Dark = !Theme.Dark; if (!demo) prefs.Save(); Restyle(); });
         gearButton = new Btn("", Kind.Secondary, delegate { SettingsWindow(); }, "gear");
-        helpButton = new Btn("", Kind.Secondary, delegate { using (var h = HelpWindow()) h.ShowDialog(this); }, "help");
+        helpButton = new Btn("Help", Kind.Secondary, delegate { using (var h = HelpWindow()) h.ShowDialog(this); }, "help");
         foreach (var b in new[] { gearButton, helpButton }) { b.Anchor = AnchorStyles.Top | AnchorStyles.Right; detail.Controls.Add(b); }
         tip.SetToolTip(gearButton, "Settings"); tip.SetToolTip(helpButton, "Help, and Check this PC");
         themeButton.Anchor = AnchorStyles.Top | AnchorStyles.Right;
@@ -209,6 +220,7 @@ partial class MainForm : Form {
         bool sweep = detail.Card != card;
         foreach (var c in cards.Controls.OfType<DriveCard>()) c.Selected = c == card;
         detail.Show_(card, sweep);
+        log.Changed();
     }
     // Up and down arrows move through the drive list
     public void Step(DriveCard from, int by) {
@@ -255,7 +267,7 @@ partial class MainForm : Form {
         foreach (var serial in new[] { c.Disk.Serial, c.Rec.Serial }) if (serial.Length > 3) message = message.Replace(serial, Text_.Mask(serial));
         var now = DateTime.Now;
         lock (gate) try { File.AppendAllText(LogPath(c), now.ToString("yyyy-MM-dd HH:mm:ss") + "  Disk " + c.Disk.Number + "  " + message + Environment.NewLine); } catch { }
-        var row = new Entry { Time = now.ToString("HH:mm:ss"), Who = "Disk " + c.Disk.Number, Text = message,
+        var row = new Entry { Key = c.Rec.Key, Time = now.ToString("HH:mm:ss"), Who = "Disk " + c.Disk.Number, Text = message,
             Colour = message.StartsWith("ERROR") ? Theme.Red : message.Contains("Temperature") ? Theme.Amber : Theme.Fg };
         if (IsHandleCreated) BeginInvoke((Action)delegate { Add(row); });
     }
@@ -263,6 +275,7 @@ partial class MainForm : Form {
         entries.Add(row);
         while (entries.Count > 600) entries.RemoveAt(0);
         log.Changed();
+        if (detail != null && !log.Visible) detail.Refresh_();
     }
     void Save(Record r) { File.WriteAllText(Path.Combine(root, "Results", r.Key + ".json"), new JavaScriptSerializer().Serialize(r)); }
     Record LoadRecord(Disk d) {
@@ -353,7 +366,7 @@ partial class MainForm : Form {
         cards.Controls.Add(new Group("ACTIVE", false) { N = live.Count });
         foreach (var c in live) cards.Controls.Add(c);
         if (live.Count == 0)
-            cards.Controls.Add(new Note_("No drive plugged in", demo ? "Demo shows saved drives only." : "Plug one in, then choose Refresh drives.", "plug"));
+            cards.Controls.Add(new Note_("No drive plugged in", demo ? "Demo shows saved drives only." : "Plug one in, then choose Refresh.", "plug"));
         Archived = old.Count;
         if (old.Count == 0) return;
         archiveHead = new Group("ARCHIVE", true) { N = old.Count, Open = archiveOpen };
@@ -373,6 +386,8 @@ partial class MainForm : Form {
             folder.Toggle = delegate { Fold(); if (!head.Open && members.Contains(Current)) Pick(null); };
             folder.Remove = delegate { Forget(members, members.Count + " drives erased " + head.Label.ToLower()); };
             folder.Indent = Theme.U(10);
+            int unsure = members.Count(Unsure);
+            if (unsure > 0) tip.SetToolTip(folder, unsure == 1 ? "1 drive here did not finish clean. Open it to see why." : unsure + " drives here did not finish clean. Open them to see why.");
             cards.Controls.Add(folder);
             foreach (var c in members) { c.Indent = Theme.U(10); cards.Controls.Add(c); }
             folders.Add(new KeyValuePair<Group, List<DriveCard>>(folder, members));
@@ -427,7 +442,7 @@ partial class MainForm : Form {
         // This app runs as administrator and that folder is writable by the user, so only Microsoft's own signed winget is run
         if (!Signed(Winget, "Microsoft Corporation")) {
             if (Msg.Ask(this, "Windows Package Manager (winget) is not on this PC, or is not the copy Microsoft signed, so it cannot install smartmontools for you.\n\n"
-                + "You can install it by hand instead: download the Windows installer, accept the default folder, then come back and choose Refresh drives.\n\n"
+                + "You can install it by hand instead: download the Windows installer, accept the default folder, then come back and choose Refresh.\n\n"
                 + "Open the smartmontools download page now?", "Install smartmontools by hand")) OpenLink(SmartSite);
             return;
         }
@@ -462,7 +477,7 @@ partial class MainForm : Form {
             { "12:22:30", "Disk 2", "Read-back checked 12,000,138,625,024 bytes (12.00 TB): every one a zero" },
             { "12:22:30", "Disk 2", "Erase passed: every addressable sector written with zeros and read back" } };
         for (int i = 0; i < sample.GetLength(0); i++)
-            Add(new Entry { Time = sample[i, 0], Who = sample[i, 1], Text = sample[i, 2], Colour = sample[i, 2].Contains("Temperature") ? Theme.Amber : Theme.Fg });
+            Add(new Entry { Key = sample[i, 1] == "Disk 1" ? "demo1" : "demo-old-0", Time = sample[i, 0], Who = sample[i, 1], Text = sample[i, 2], Colour = sample[i, 2].Contains("Temperature") ? Theme.Amber : Theme.Fg });
         return live;
     }
     // Stand-in archive for demo mode
@@ -605,7 +620,7 @@ partial class MainForm : Form {
     }
     void Recheck(Disk d) {
         var n = Query().Find(k => k.Number == d.Number);
-        if (n == null || n.Why != "" || n.Serial != d.Serial || n.Model != d.Model || n.Size != d.Size) throw new Exception("This disk has changed or is locked. Click Refresh drives.");
+        if (n == null || n.Why != "" || n.Serial != d.Serial || n.Model != d.Model || n.Size != d.Size) throw new Exception("This disk has changed or is locked. Click Refresh.");
     }
 
     public void SelfTest(DriveCard c, bool full) {
@@ -720,7 +735,7 @@ partial class MainForm : Form {
         string mode = demo ? Erasure.Clear : Choose(c);
         if (mode == "") return;
         int passes = mode == Erasure.Clear3 ? 3 : 1;
-        c.Stages = mode == Erasure.Purge ? new[] { "Prepare", "Drive sanitize", "Read back" }
+        c.Stages = mode == Erasure.Purge ? new[] { "Prepare", "Drive sanitise", "Read back" }
             : mode == Erasure.Clear3 ? new[] { "Prepare", "Pass 1 random", "Pass 2 random", "Pass 3 zeros", "Read back" }
             : new[] { "Prepare", "Write zeros", "Read back" };
         c.Unstoppable = mode == Erasure.Purge;
@@ -735,7 +750,7 @@ partial class MainForm : Form {
             c.Rec.Passes = passes; c.Rec.Mode = mode; Save(c.Rec);
             if (mode == Erasure.Purge) {
                 string why;
-                if (!Ata.Supported(c.Disk.Number, out why)) throw new Exception("This drive cannot be sanitized here: " + why);
+                if (!Ata.Supported(c.Disk.Number, out why)) throw new Exception("This drive cannot be sanitised here: " + why);
             }
             // Remove partitions first: Windows blocks raw writes inside mounted volumes
             Recheck(c.Disk);
@@ -745,7 +760,7 @@ partial class MainForm : Form {
             var after = Query().Find(k => k.Number == c.Disk.Number);
             if (after == null || after.Partitions != 0) throw new Exception("Could not remove the partitions: " + o);
             if (mode == Erasure.Purge) {
-                Log(c, "Asking the drive to sanitize itself (ATA SANITIZE OVERWRITE)");
+                Log(c, "Asking the drive to sanitise itself (ATA SANITIZE OVERWRITE)");
                 c.Set("ERASING", "", 0); c.Progress("", "", "", "", 1);
                 Ata.Start(c.Disk.Number, 0);
                 var began = DateTime.Now; int seen, silent = 0;
@@ -753,10 +768,10 @@ partial class MainForm : Form {
                 while (true) {
                     int state = Ata.Status(c.Disk.Number, out seen);
                     if (state == Ata.Done) break;
-                    if (state == Ata.Failed) throw new Exception("The drive reports the sanitize failed, and it may now refuse reads and writes. Try Drive sanitize once more. If that is refused too, destroy the drive.");
+                    if (state == Ata.Failed) throw new Exception("The drive reports the sanitise failed, and it may now refuse reads and writes. Try Drive sanitise once more. If that is refused too, destroy the drive.");
                     if (state == Ata.NoAnswer) {
                         // A minute of silence: give up watching, but the drive carries on regardless
-                        if (++silent >= 12) throw new Exception("The drive stopped answering while it sanitized. Leave it powered on for a few hours, then run Check it is empty.");
+                        if (++silent >= 12) throw new Exception("The drive stopped answering while it sanitised. Leave it powered on for a few hours, then run Check it is empty.");
                     } else {
                         silent = 0;
                         c.Set("ERASING", "", (int)(seen * 100L / 65536));
@@ -764,7 +779,7 @@ partial class MainForm : Form {
                     }
                     Thread.Sleep(5000);
                 }
-                Log(c, "The drive reports the sanitize finished without error");
+                Log(c, "The drive reports the sanitise finished without error");
             }
             for (int turn = mode == Erasure.Purge ? passes : 0; turn <= passes; turn++) {
                 bool write = turn < passes;
