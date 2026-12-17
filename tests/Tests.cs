@@ -102,6 +102,8 @@ static class Tests {
         Check(Text_.Description(r, "").Contains("Tested and working"), "passed drive is called working");
         r.Pending = 8; Check(Pdf.Verdict(r) == "FAIL", "pending sectors are FAIL"); r.Pending = 0;
         r.Reallocated = 3; Check(Pdf.Verdict(r) == "NOT FULLY CLEARED", "retired sectors never get a PASS badge"); r.Reallocated = 0;
+        r.Reallocated = null; Check(Pdf.Verdict(r) == "NOT CONFIRMED", "no count of retired sectors never gets a PASS badge"); r.Reallocated = 0;
+        r.Reallocated = 3; Check(!Text_.Description(r, "").Contains("Fully erased"), "the listing never calls a drive fully erased"); r.Reallocated = 0;
         r.TestResult = "Failed";
         Check(!Text_.Description(r, "").Contains("Tested and working") && Pdf.Verdict(r) == "FAIL", "failed drive is not called working");
         r.TestResult = "Passed"; r.EraseResult = "Failed"; Check(Pdf.Verdict(r) == "FAIL", "failed or stopped erase is FAIL");

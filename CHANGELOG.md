@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+Help and wording checked against the code. 82 automated tests pass.
+
+- The Full erase tooltip and help no longer say it always writes zeros: it uses the method you pick
+- The help sheet explains which erase method to choose, and what *Cannot say for certain* means
+- *Safe to pass on* and *Not fully cleared* in the help now account for Drive sanitize
+- Stop asks the right question for the job: a stopped SMART test or check is not called a failed erase
+- The certificate badge reads NOT CONFIRMED, never PASS, when the verdict is *Cannot say for certain*
+- A sanitized drive's certificate no longer lists the limits of overwriting; the summary page no
+  longer claims every drive had one pass of zeros. Long method and limits lines now wrap instead
+  of running off the page
+- The eBay description says "Erased", not "Fully erased", so it never claims more than the verdict
+- The help button's tooltip mentions Check this PC; the empty drive list names the Refresh drives button
+
 ## 1.1 — 17 December 2026
 
 Fixes found reading the code before the first Windows run. 77 automated tests pass.

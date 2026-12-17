@@ -167,7 +167,7 @@ partial class MainForm : Form {
         gearButton = new Btn("", Kind.Secondary, delegate { SettingsWindow(); }, "gear");
         helpButton = new Btn("", Kind.Secondary, delegate { using (var h = HelpWindow()) h.ShowDialog(this); }, "help");
         foreach (var b in new[] { gearButton, helpButton }) { b.Anchor = AnchorStyles.Top | AnchorStyles.Right; detail.Controls.Add(b); }
-        tip.SetToolTip(gearButton, "Settings"); tip.SetToolTip(helpButton, "What the buttons do");
+        tip.SetToolTip(gearButton, "Settings"); tip.SetToolTip(helpButton, "Help, and Check this PC");
         themeButton.Anchor = AnchorStyles.Top | AnchorStyles.Right;
         tip.SetToolTip(themeButton, "Switch between light and dark");
         detail.Controls.Add(themeButton);
@@ -353,7 +353,7 @@ partial class MainForm : Form {
         cards.Controls.Add(new Group("ACTIVE", false) { N = live.Count });
         foreach (var c in live) cards.Controls.Add(c);
         if (live.Count == 0)
-            cards.Controls.Add(new Note_("No drive plugged in", demo ? "Demo shows saved drives only." : "Connect one, then press Refresh.", "plug"));
+            cards.Controls.Add(new Note_("No drive plugged in", demo ? "Demo shows saved drives only." : "Plug one in, then choose Refresh drives.", "plug"));
         Archived = old.Count;
         if (old.Count == 0) return;
         archiveHead = new Group("ARCHIVE", true) { N = old.Count, Open = archiveOpen };
@@ -492,7 +492,7 @@ partial class MainForm : Form {
     void Job(DriveCard c, string name, Action work, bool real) {
         if (demo) { Msg.Info(this, "Demo mode: no drives are touched."); return; }
         if (c.Busy) return;
-        c.Busy = true; c.Stop = false; if (running++ == 0) Guard(true);
+        c.Busy = true; c.Stop = false; c.Job = name; if (running++ == 0) Guard(true);
         c.Set(name, "Starting...", 0);
         var t = new Thread(delegate() {
             bool problem = false, stopped = false;

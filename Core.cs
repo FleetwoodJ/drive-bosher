@@ -105,7 +105,7 @@ public static class Safety {
                 if (r.Hidden != "") return "The drive reports a " + r.Hidden + ", an area hidden from Windows that overwriting cannot reach. If this drive held anything sensitive, destroy it instead of passing it on.";
                 return "This drive has retired " + Text_.V((r.Reallocated ?? 0) + (r.Pending ?? 0)) + " sector(s) as bad. Overwriting cannot reach a retired sector, so old data may still sit there. If this drive held anything sensitive, destroy it instead of passing it on.";
             case Unknown:
-                return "The erase passed, but the drive has not reported how many sectors it has retired, so there is no way to say none were left behind. If smartmontools is missing, install it and press Refresh drives.";
+                return "The erase passed, but the drive has not reported how many sectors it has retired, so there is no way to say none were left behind. If smartmontools is missing, install it, choose Refresh drives, then run Check it is empty.";
             default:
                 return "Until the drive has been erased and read back, assume everything that was on it is still there.";
         }
@@ -282,7 +282,7 @@ public static class Text_ {
         if (r.Tested) b.AppendLine("Tested and working. " + r.TestType + " SMART test passed.");
         if (r.Hours != null) b.AppendLine("Power-on hours: " + V(r.Hours) + " (" + Life(r.Hours) + ").");
         if (r.Erased) {
-            b.AppendLine("Fully erased: zeros written to every addressable sector and read back.");
+            b.AppendLine("Erased: every addressable sector overwritten, then read back as zeros.");
             b.AppendLine("Certificate of erasure included with the sale.");
         }
         b.AppendLine();
