@@ -22,7 +22,7 @@ These and the warnings are shown once on each new install and must be accepted.
 - eBay title and description built from the drive's own readings
 - A plain verdict per drive: **Safe to pass on**, or **Not fully cleared** with the reason
 - Light and dark themes, seven accent colours, a settings sheet, tooltips and a help sheet
-- A job in progress is always blue, whatever the accent, so it is never mistaken for a finished one
+- A job in progress is always blue, whatever the accent, so it is never mistaken for a finished one. Green means passed, amber means a warning, red means failed or dangerous, and the accent is never any of them
 - Temperature watched during an erase: amber at 50 °C, red at 60 °C
 - Sound and a flashing taskbar button when a job finishes
 - Windows is asked not to restart or shut down while a job runs

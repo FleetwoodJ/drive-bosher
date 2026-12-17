@@ -31,7 +31,7 @@ class DriveCard : Control {
     public Color Colour {
         get {
             return Stage == "PASSED" ? Theme.Green : Stage == "FAILED" ? Theme.Red : Stage == "READY" || Stage == "ARCHIVED" ? Theme.Dim
-                : Stage.Contains("SMART") || Stage == "READING" ? Theme.Purple : Theme.Working;
+                : Theme.Working; // every job in progress looks the same, whatever it is
         }
     }
     public string StageText {
