@@ -98,13 +98,13 @@ partial class MainForm {
         });
     }
     Sheet WelcomeWindow() {
-        var f = new Sheet("Before you use Drive Bosher", 560, 537);
+        var f = new Sheet("Before you use Drive Bosher", 560, 560);
         f.Heading("This app permanently destroys data", "Read this before you start.", Theme.Red, "warn");
         f.Controls.Add(Listed("Before you start", Theme.Red, new[] { "A full erase cannot be undone or recovered.", "Unplug every drive you do not want to erase.", "Back up anything you need first.",
-            "Only erase drives you own or have permission to erase.", "Do not unplug a drive or shut down the PC during a job." }, 94));
+            "Only erase drives you own or have permission to erase.", "Do not unplug a drive or shut down the PC during a job.", "Drive Bosher comes with no warranty. You use it at your own risk." }, 94));
         f.Controls.Add(Listed("Prerequisites", Theme.Accent, new[] { "Windows 10 or 11, run as administrator", ".NET Framework 4.8 (included in current Windows)",
-            "smartmontools, for the SMART tests and the health view", "Erasing works without it; there is a button that installs it" }, 267));
-        var agree = new Check("I have read and understood these warnings") { Left = Theme.U(24), Top = Theme.U(423) };
+            "smartmontools, for the SMART tests and the health view", "Erasing works without it; there is a button that installs it" }, 290));
+        var agree = new Check("I have read and understood these warnings") { Left = Theme.U(24), Top = Theme.U(446) };
         f.Controls.Add(agree);
         var go = new Btn("Continue", Kind.Primary) { DialogResult = DialogResult.OK, Enabled = false };
         var no = new Btn("Exit") { DialogResult = DialogResult.Cancel };

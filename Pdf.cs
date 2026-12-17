@@ -131,7 +131,8 @@ public static class Pdf {
         p.Rule(Page.M, 92, Content, Faint);
         p.Text(Page.M, 78, "Drive Bosher  ·  generated " + DateTime.Now.ToString("d MMM yyyy HH:mm", CultureInfo.InvariantCulture), 8, false, Grey);
         p.Right(Page.W - Page.M, 78, "Page " + number + " of " + of, 8, false, Grey);
-        p.Text(Page.M, 64, "Issued by the operator named above using " + Text_.Tool + ". Drive Bosher is not an independently certified erasure tool.", 8, false, Grey);
+        p.Text(Page.M, 64, "Issued by the operator named above using " + Text_.Tool + ", which records what was done and what the drive reported.", 8, false, Grey);
+        p.Text(Page.M, 53, "It follows NIST SP 800-88 but is not certified or endorsed by NIST or any other body, and it is not a warranty.", 8, false, Grey);
     }
     // A small coloured label with rounded ends
     static void Pill(Page p, double right, double y, string t, string fill, string ink, float size) {
