@@ -225,13 +225,14 @@ partial class MainForm {
 
 partial class MainForm {
     public void SettingsWindow() {
-        var f = new Sheet("Settings", 520, 690);
+        var f = new Sheet("Settings", 520, 742);
         f.Heading("Settings", "These are remembered between sessions.", Theme.Accent, "gear");
         var sound = new Check("Play a sound when a job finishes") { Left = Theme.U(24), Top = Theme.U(104), Checked = prefs.Sound };
         var flash = new Check("Flash the taskbar button when a job finishes") { Left = Theme.U(24), Top = Theme.U(140), Checked = prefs.Flash };
         var hold = new Check("Stop Windows restarting while a job is running") { Left = Theme.U(24), Top = Theme.U(176), Checked = prefs.HoldRestart };
         var heat = new Check("Watch the temperature during an erase") { Left = Theme.U(24), Top = Theme.U(212), Checked = prefs.Heat };
-        foreach (var c in new[] { sound, flash, hold, heat }) f.Controls.Add(c);
+        var updates = new Check("Tell me when a new version is out") { Left = Theme.U(24), Top = Theme.U(330), Checked = prefs.CheckUpdates };
+        foreach (var c in new[] { sound, flash, hold, heat, updates }) f.Controls.Add(c);
         f.Say("WARM AT (°C)", 60, 248, 108, 18, Theme.Dim, 11, true);
         var warm = new Field(60, 268, 100, 38); warm.Box.Text = prefs.Warm.ToString();
         f.Say("HOT AT (°C)", 176, 248, 108, 18, Theme.Dim, 11, true);
@@ -239,20 +240,20 @@ partial class MainForm {
         f.Controls.Add(warm); f.Controls.Add(hot);
         EventHandler usable = delegate { warm.Enabled = hot.Enabled = heat.Checked; };
         heat.CheckedChanged += usable; usable(null, null);
-        var heading = f.Say("", 24, 332, 460, 20, Theme.Dim, 10.5f, true);
+        var heading = f.Say("", 24, 384, 460, 20, Theme.Dim, 10.5f, true);
         var tone = new Palette { Index = prefs.Tone };
-        tone.SetBounds(Theme.U(22), Theme.U(356), Theme.U(44) * Accents.Names.Length, Theme.U(44));
+        tone.SetBounds(Theme.U(22), Theme.U(408), Theme.U(44) * Accents.Names.Length, Theme.U(44));
         f.Controls.Add(tone);
         Action name = delegate { heading.Text = Theme.Spaced("ACCENT COLOUR") + "      " + Accents.Names[tone.Index]; };
         name();
         tone.Picked += delegate { Theme.Tone = tone.Index; name(); Restyle(); f.Invalidate(true); };
-        f.Say(Theme.Spaced("FOR THE CERTIFICATE"), 24, 424, 440, 20, Theme.Dim, 10.5f, true);
-        f.Say("YOUR NAME", 24, 454, 240, 18, Theme.Dim, 11, true);
-        var who = new Field(24, 474, 472, 40); who.Box.Text = prefs.Who; who.Box.MaxLength = 60;
-        f.Say("ORGANISATION", 24, 526, 240, 18, Theme.Dim, 11, true);
-        var org = new Field(24, 546, 472, 40); org.Box.Text = prefs.Org; org.Box.MaxLength = 60;
+        f.Say(Theme.Spaced("FOR THE CERTIFICATE"), 24, 476, 440, 20, Theme.Dim, 10.5f, true);
+        f.Say("YOUR NAME", 24, 506, 240, 18, Theme.Dim, 11, true);
+        var who = new Field(24, 526, 472, 40); who.Box.Text = prefs.Who; who.Box.MaxLength = 60;
+        f.Say("ORGANISATION", 24, 578, 240, 18, Theme.Dim, 11, true);
+        var org = new Field(24, 598, 472, 40); org.Box.Text = prefs.Org; org.Box.MaxLength = 60;
         f.Controls.Add(who); f.Controls.Add(org);
-        f.Say("Printed on the certificate, with a line to sign.", 24, 596, 450, 22, Theme.Dim, 12);
+        f.Say("Printed on the certificate, with a line to sign.", 24, 648, 450, 22, Theme.Dim, 12);
         if (demo) { f.StartPosition = FormStartPosition.Manual; f.Location = new Point(0, 0); }
         var save = new Btn("Save", Kind.Primary) { DialogResult = DialogResult.OK };
         var cancel = new Btn("Cancel") { DialogResult = DialogResult.Cancel };
@@ -261,7 +262,7 @@ partial class MainForm {
         using (f) {
             if (f.ShowDialog(this) != DialogResult.OK) { Theme.Tone = was; Restyle(); return; }
             int w, h;
-            prefs.Sound = sound.Checked; prefs.Flash = flash.Checked; prefs.HoldRestart = hold.Checked; prefs.Heat = heat.Checked;
+            prefs.Sound = sound.Checked; prefs.Flash = flash.Checked; prefs.HoldRestart = hold.Checked; prefs.Heat = heat.Checked; prefs.CheckUpdates = updates.Checked;
             if (int.TryParse(warm.Box.Text.Trim(), out w) && w >= 30 && w <= 70) prefs.Warm = w;
             if (int.TryParse(hot.Box.Text.Trim(), out h) && h >= 35 && h <= 80 && h > prefs.Warm) prefs.Hot = h;
             prefs.Who = who.Box.Text.Trim(); prefs.Org = org.Box.Text.Trim(); prefs.Tone = tone.Index;
@@ -281,6 +282,7 @@ partial class MainForm {
         { "PDF report", "A one page certificate of what was done to this drive and what it reported. The serial number is printed in full here, and only here, so the drive can be identified. Export all makes one file for every drive, with a summary at the front." },
         { "Write listing", "Builds an eBay title and description from the drive's own readings. It stays greyed out until the drive has passed a SMART test and reports itself healthy." },
         { "Open log", "The full activity log for this drive, as a text file." },
+        { "New versions", "When the app opens it asks GitHub whether a newer version has been released. If there is one, it says so next to the version number at the bottom left, and a click opens the download page. Nothing is downloaded or installed for you, and nothing about this PC or its drives is sent. Turn it off in Settings." },
         { "Drives in a USB dock", "Most docks pass SMART through, but some hide it or report the dock's own serial number, so the health view and the verdict may be missing. Erasing works either way. Drive sanitise needs the drive connected directly to the PC by SATA." },
         { "Active and Archive", "Active is what is plugged in now. Archive is every drive you have worked on before, in folders by the day you erased it. Archived drives keep their report, listing and log." },
         { "Remove from archive", "Deletes what this PC saved about a drive: its results and its log. The drive is never touched, and PDFs you have already exported are kept." },

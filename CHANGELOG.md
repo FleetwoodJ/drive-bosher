@@ -11,6 +11,11 @@
   can change, so there was a moment between checking it and running it when it could have been
   swapped. The WinVerifyTrust check, which had never run, is gone with it, and so is the Package
   manager row in Check this PC. 101 automated tests pass
+- When the app opens it asks GitHub, in the background, whether a newer version has been
+  released. If so, "Version 1.3 is out" appears next to the version number, and a click opens
+  the download page. Nothing is downloaded or installed, nothing about the PC or its drives is
+  sent, and offline it says nothing. Turn it off in Settings. It cannot see releases while the
+  repository is private. 111 automated tests pass
 
 ## 1.2 — 17 December 2026
 

@@ -145,11 +145,20 @@ partial class MainForm : Form {
         tip.SetToolTip(export, "One PDF with a certificate for every drive, and a summary at the front.");
         var stamp = new Label { Text = "Version " + Text_.Version, Font = Theme.Font(10.5f), AutoSize = true, BackColor = Color.Transparent };
         stamp.Name = "stamp"; tools.Controls.Add(stamp);
+        // Shown beside the version only when GitHub has a newer release. A click opens the release page and nothing more.
+        newer = new Label { Font = Theme.Font(10.5f, true), AutoSize = true, BackColor = Color.Transparent, Cursor = Cursors.Hand, Visible = false };
+        newer.Click += delegate { OpenLink(Updates.Page); };
+        var under = new Font(newer.Font, FontStyle.Bold | FontStyle.Underline);
+        newer.MouseEnter += delegate { newer.Font = under; };
+        newer.MouseLeave += delegate { newer.Font = Theme.Font(10.5f, true); };
+        tip.SetToolTip(newer, "Opens the download page in your browser. Nothing is downloaded or installed for you.");
+        tools.Controls.Add(newer);
         Action stack = () => {
             int y = U(16);
             if (showInstall) { install.Location = new Point(U(20), y); y += U(50); }
             refresh.Location = new Point(U(20), y); export.Location = new Point(U(140), y); y += U(50);
             stamp.Location = new Point(U(22), y + U(4));
+            newer.Location = new Point(stamp.Right + U(10), y + U(4));
             tools.Height = y + U(28);
         };
         showInstall = demo || Smartctl() == null; install.Visible = showInstall; stack();
@@ -197,7 +206,17 @@ partial class MainForm : Form {
             e.Cancel = true;
             if (e.CloseReason != CloseReason.WindowsShutDown) Msg.Info(this, "A job is still running. Stop it or wait for it to finish.", "Still working");
         };
-        Shown += delegate { if (Welcome()) Reload(); else Close(); };
+        Shown += delegate { if (Welcome()) { Reload(); LookForUpdate(); } else Close(); };
+    }
+    Label newer;
+    // Once per launch, in the background. Offline or blocked, nothing is shown.
+    public void LookForUpdate() {
+        if (demo || !prefs.CheckUpdates) return;
+        Updates.Check(v => { try { BeginInvoke((Action)delegate { ShowNewer(v); }); } catch (InvalidOperationException) { } });
+    }
+    public void ShowNewer(string version) {
+        newer.Text = "Version " + version + " is out";
+        newer.Visible = true; restack();
     }
     bool showInstall; Action restack;
     void ShowInstall(bool show) { showInstall = show; install.Visible = show; restack(); }
@@ -209,6 +228,7 @@ partial class MainForm : Form {
         detail.BackColor = Theme.Bg; log.BackColor = Theme.Surface;
         name.ForeColor = Theme.Fg; sub.ForeColor = Theme.Dim;
         if (tools.Controls["stamp"] != null) tools.Controls["stamp"].ForeColor = Theme.Dim;
+        if (newer != null) newer.ForeColor = Theme.Accent;
         themeButton.Icon = Theme.Dark ? "sun" : "moon";
         if (IsHandleCreated) Theme.TitleBar(this, Theme.Side);
         foreach (var row in entries) if (row.Colour != Theme.Red && row.Colour != Theme.Amber) row.Colour = Theme.Fg;
@@ -834,6 +854,7 @@ partial class MainForm : Form {
             if (args.Contains("--demo-toast")) main.Shown += delegate { main.BeginInvoke((Action)delegate {
                 main.Pick(nth(1));
                 main.Detail_.Note.Pop("Erase finished", "Every sector zeroed and read back", Theme.Green, "check"); }); };
+            if (args.Contains("--demo-update")) main.Shown += delegate { main.BeginInvoke((Action)delegate { main.ShowNewer("1.3"); }); };
             if (args.Contains("--demo-settings")) main.Shown += delegate { main.BeginInvoke((Action)delegate { main.SettingsWindow(); }); };
             if (args.Contains("--demo-check")) main.Shown += delegate { main.BeginInvoke((Action)delegate {
                 var w = main.CheckWindow(); w.StartPosition = FormStartPosition.Manual; w.Location = new Point(0, 0); w.Show(); }); };
