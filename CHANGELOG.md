@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- A licence file and a no-warranty notice. The README now says the erase methods follow NIST
+  SP 800-88 but the app is not certified or endorsed by NIST, and names eBay and Windows as
+  their owners' trademarks
 - An erased drive that has been unplugged or switched off since is no longer vouched for. Its
   power-cycle count is noted when the erase passes; if it has gone up when the drive comes back,
   the verdict becomes *Cannot say for certain* until **Check it is empty** confirms it is still
