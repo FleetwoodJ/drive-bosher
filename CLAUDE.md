@@ -22,6 +22,11 @@ Needs `mono` (`brew install mono` on macOS). There is no .NET SDK dependency and
 project file — `build.sh` is a single `mcs` invocation listing every source file. **A new
 .cs file must be added to both `build.sh` and `tests/run.sh`.**
 
+GitHub Actions (`.github/workflows/ci.yml`) runs both on every push to main and every PR:
+the full suite on Linux under Mono, and on Windows a build with Microsoft's compiler plus
+every test except erase and read-back (which needs the Linux disk-image shim; on Windows it
+would open a real disk). Changes to `.md` files and `docs/` alone don't trigger it.
+
 ### Seeing the UI without Windows
 
 The app runs under Mono on a virtual X display, which is how every design decision so far
@@ -99,3 +104,9 @@ Everything left needs a Windows machine:
 `https://github.com/FleetwoodJ/drive-bosher` (private). Each release is tagged `vX.Y`, matches
 `Text_.Version` in `Core.cs` and the top entry of `CHANGELOG.md`, and has `DriveBosher.zip`
 attached, built from the tagged commit with `sh build.sh`. The latest is `v1.2`.
+
+Pushing a `vX.Y` tag runs `.github/workflows/release.yml`: it checks the tag, `Text_.Version`
+and the top changelog entry agree (and that no *Unreleased* section is left above it), runs the
+tests, builds the zip (`DriveBosher.exe` + `CHANGELOG.md`) and publishes the release with that
+version's changelog section as the notes. Cloud sessions can't push tags; the tag goes out from
+Joseph's Mac.

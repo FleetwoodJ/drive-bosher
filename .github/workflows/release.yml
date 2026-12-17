@@ -1,0 +1,65 @@
+# Publishes a GitHub release when a version tag (v1.3, say) is pushed. The exe is built from the
+# tagged commit with build.sh, exactly as before, and zipped with the changelog. The release notes
+# are that version's section of CHANGELOG.md. Nothing is published unless the tag, Text_.Version
+# in Core.cs and the top changelog entry all agree and every test passes.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - name: Check the version numbers agree
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          grep -q "public const string Version = \"$version\";" Core.cs \
+            || { echo "::error::Core.cs Text_.Version is not $version"; exit 1; }
+          top=$(grep -m 1 -E '^## [0-9]' CHANGELOG.md)
+          case "$top" in "## $version "*) ;; *) echo "::error::Top changelog entry is '$top', not $version"; exit 1;; esac
+          if grep -m 1 '^## ' CHANGELOG.md | grep -q '^## Unreleased'; then
+            echo "::error::CHANGELOG.md still has an Unreleased section above $version"; exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - name: Install Mono
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends mono-mcs mono-runtime libgdiplus \
+            libmono-system-windows-forms4.0-cil libmono-system-management4.0-cil \
+            libmono-system-web-extensions4.0-cil gcc xvfb xauth zip
+      - name: Test
+        run: sh tests/run.sh
+      - name: Build
+        run: |
+          sh build.sh
+          zip -X DriveBosher.zip DriveBosher.exe CHANGELOG.md
+          sha256sum DriveBosher.exe DriveBosher.zip
+      - name: Write the release notes
+        run: |
+          # Everything under "## <version>", up to the next "## " heading
+          # The changelog is wrapped at 100 columns; GitHub shows every line break in release notes,
+          # so wrapped lines are joined back onto the line they continue
+          awk -v v="$VERSION" '/^## / { on = index($0, "## " v " ") == 1; next } on' CHANGELOG.md \
+            | awk 'NR > 1 && /^  *[^ -]/ { sub(/^ +/, ""); line = line " " $0; next }
+                   NR > 1 && /^[^-#[:space:]]/ && line != "" { line = line " " $0; next }
+                   { if (NR > 1) print line; line = $0 } END { print line }' > notes.md
+          [ -s notes.md ] || { echo "::error::No changelog text for $VERSION"; exit 1; }
+          cat notes.md
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            # Already published (by hand, or a re-run): just replace the zip
+            gh release upload "$GITHUB_REF_NAME" DriveBosher.zip --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" DriveBosher.zip --verify-tag \
+              --title "Drive Bosher $VERSION" --notes-file notes.md
+          fi
