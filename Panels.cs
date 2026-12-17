@@ -122,6 +122,7 @@ class Detail : Panel {
     Rectangle hero, activity;
     int extra; // how far the top card grows so the verdict is never cut short
     readonly MainForm app;
+    readonly ToolTip tip; Control said; // Windows shows no tooltip on a greyed-out button, so this pane says why instead
 
     public Detail(MainForm owner, ScrollList log) {
         app = owner; Log = log; DoubleBuffered = true; Dock = DockStyle.Fill; ResizeRedraw = true;
@@ -146,7 +147,7 @@ class Detail : Panel {
         Check = new Btn("Check it is empty", Kind.Secondary, delegate { app.CheckEmpty(Card); }, "check");
         foreach (var b in new[] { Erase, Quick, Full, Stop }) b.Behind = () => Theme.Surface;
         foreach (var b in new[] { Erase, Quick, Full, Stop, Health, Report, Listing, ViewLog, Forget, Check }) Controls.Add(b);
-        var tip = new ToolTip { AutoPopDelay = 15000, InitialDelay = 450, ReshowDelay = 200 };
+        tip = new ToolTip { AutoPopDelay = 15000, InitialDelay = 450, ReshowDelay = 200 };
         tip.SetToolTip(Quick, "Ask the drive to check itself, a couple of minutes. Nothing is written.");
         tip.SetToolTip(Full, "Ask the drive to read its whole surface. Hours. Nothing is written.");
         tip.SetToolTip(Erase, "Erase every sector with the method you pick, then read the whole drive back. Hours. Cannot be undone.");
@@ -175,6 +176,25 @@ class Detail : Panel {
         Arrange(); Invalidate();
     }
     protected override void OnResize(EventArgs e) { base.OnResize(e); Arrange(); }
+    string WhyGrey(Control b) {
+        var c = Card; if (c == null || !b.Visible || b.Enabled) return null;
+        if (c.Busy) return "Wait for the job on this drive to finish.";
+        if (b != Listing) return null;
+        if (c.Rec.TestResult == "Failed" || c.Rec.Healthy == false) return "This drive failed its SMART check, so it is not offered for sale.";
+        if (c.Rec.TestResult == "Passed" && c.Rec.Pending > 0) return "The test passed, but the drive reports pending sectors, so it is not offered for sale.";
+        if (c.Rec.TestResult == "Passed") return "The test passed, but the drive's overall SMART health could not be read.";
+        return "Run a SMART test first. A listing can be written once the drive has passed one and reports itself healthy.";
+    }
+    protected override void OnMouseMove(MouseEventArgs e) {
+        base.OnMouseMove(e);
+        Control over = null;
+        foreach (var b in new Control[] { Report, Listing }) if (b.Bounds.Contains(e.Location) && WhyGrey(b) != null) over = b;
+        if (over == said) return;
+        said = over;
+        if (over == null) tip.Hide(this);
+        else tip.Show(WhyGrey(over), this, over.Left, over.Bottom + Theme.U(6), 8000);
+    }
+    protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); said = null; tip.Hide(this); }
 
     void Arrange() {
         if (Erase == null) return;
