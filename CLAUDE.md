@@ -25,7 +25,14 @@ project file — `build.sh` is a single `mcs` invocation listing every source fi
 GitHub Actions (`.github/workflows/ci.yml`) runs both on every push to main and every PR:
 the full suite on Linux under Mono, and on Windows a build with Microsoft's compiler plus
 every test except erase and read-back (which needs the Linux disk-image shim; on Windows it
-would open a real disk). Changes to `.md` files and `docs/` alone don't trigger it.
+would open a real disk). The Windows job then attaches a 256 MB VHD, formats it and fills it
+with a file, and `tests/WindowsDisk.cs` runs the app's own drive list, diskpart clean, Clear,
+three-pass and read-back against it with real kernel32. It checks before every write that the
+disk is still that VHD, and refuses to run outside GitHub Actions. Last, the exe is opened in
+demo mode, at first run and with real drives, and screenshots are kept as a download.
+`WindowsDisk.cs` is compiled only by CI, so it is not in `build.sh` or `tests/run.sh`. A VHD
+can't test SMART, Drive sanitise or hidden areas. Changes to `.md` files and `docs/` alone
+don't trigger CI.
 
 ### Seeing the UI without Windows
 
