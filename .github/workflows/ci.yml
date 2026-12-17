@@ -1,8 +1,8 @@
 # Builds the app and runs the automated tests on every push to main and every pull request.
-# Two machines: Linux runs the full suite exactly as tests/run.sh does on a Mac or in the cloud,
-# and Windows compiles with Microsoft's own compiler and runs the window and PDF tests on real
-# Windows. The erase and read-back tests are skipped on Windows, because there they would open a
-# real disk instead of the stand-in image file.
+# Two machines: Linux runs the full suite exactly as tests/run.sh does on a Mac or in the cloud.
+# Windows compiles with Microsoft's own compiler, runs the same tests (bar the erase section, which
+# needs the Linux shim), then erases a small virtual disk for real with tests/WindowsDisk.cs and
+# opens the app to make sure it starts. Nothing is written to any disk but that virtual one.
 name: Build and test
 
 on:
@@ -70,3 +70,60 @@ jobs:
             -r:System.Windows.Forms.dll -r:System.Drawing.dll -r:System.Management.dll -r:System.Web.Extensions.dll \
             $(for f in $files; do printf '../%s ' "$f"; done) Tests.cs
           ./tests.exe
+      - name: Make a 256 MB virtual disk with a file on it
+        shell: pwsh
+        run: |
+          $vhd = Join-Path $env:RUNNER_TEMP 'db-test.vhd'
+          "create vdisk file=`"$vhd`" maximum=256 type=fixed`nselect vdisk file=`"$vhd`"`nattach vdisk`nexit" | diskpart | Out-Host
+          $disk = Get-DiskImage -ImagePath $vhd | Get-Disk
+          Initialize-Disk -Number $disk.Number -PartitionStyle GPT
+          $part = New-Partition -DiskNumber $disk.Number -UseMaximumSize -AssignDriveLetter
+          Format-Volume -Partition $part -FileSystem NTFS -Confirm:$false | Out-Host
+          $letter = (Get-Partition -DiskNumber $disk.Number | Where-Object DriveLetter).DriveLetter
+          $junk = New-Object byte[] (100MB); (New-Object Random 1).NextBytes($junk)
+          [IO.File]::WriteAllBytes("${letter}:\junk.bin", $junk)
+          $disk = Get-Disk -Number $disk.Number
+          "Disk $($disk.Number): $($disk.FriendlyName), bus $($disk.BusType), $($disk.Size) bytes, drive ${letter}:"
+          "DB_DISK=$($disk.Number)" >> $env:GITHUB_ENV
+          "DB_SIZE=$($disk.Size)" >> $env:GITHUB_ENV
+      - name: Erase the virtual disk with the app's own code
+        working-directory: tests
+        run: |
+          "$csc" -nologo -main:WindowsDisk -out:windows-disk.exe \
+            -r:System.Windows.Forms.dll -r:System.Drawing.dll -r:System.Management.dll -r:System.Web.Extensions.dll \
+            $(for f in $files; do printf '../%s ' "$f"; done) WindowsDisk.cs
+          ./windows-disk.exe "$DB_DISK" "$DB_SIZE"
+      - name: Open the app and take screenshots
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          New-Item -ItemType Directory -Force screenshots | Out-Null
+          function Shot($name) {
+            $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $bmp = New-Object Drawing.Bitmap $b.Width, $b.Height
+            [Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [Drawing.Point]::Empty, $b.Size)
+            $bmp.Save("screenshots\$name.png")
+          }
+          function Open($name, $arguments) {
+            $p = if ($arguments) { Start-Process .\DriveBosher.exe -ArgumentList $arguments -PassThru } else { Start-Process .\DriveBosher.exe -PassThru }
+            Start-Sleep 12
+            $p.Refresh()
+            if ($p.HasExited) { throw "$name`: the app closed by itself (exit code $($p.ExitCode))" }
+            "$name`: running, window title '$($p.MainWindowTitle)'"
+            Shot $name; Stop-Process -Id $p.Id -Force; Start-Sleep 2
+          }
+          $home_ = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'DriveBosher'
+          Open 'demo' @('--demo', '--still')
+          Open 'first-run-welcome' $null
+          New-Item -ItemType Directory -Force $home_ | Out-Null
+          Set-Content (Join-Path $home_ 'accepted-v1.txt') 'ci'
+          Open 'real-drives' $null
+          $crash = Join-Path $home_ 'crash.log'
+          if (Test-Path $crash) { Get-Content $crash; throw 'The app wrote a crash log' }
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: windows-screenshots
+          path: screenshots
+          if-no-files-found: ignore
+          retention-days: 14
