@@ -30,8 +30,22 @@ These and the warnings are shown once on each new install and must be accepted.
 - Temperature watched during an erase: amber at 50 °C, red at 60 °C
 - Sound and a flashing taskbar button when a job finishes
 - Windows is asked not to restart or shut down while a job runs
-- **Check this PC** in the `?` menu: a one-click report of everything the app depends on
+- **Check this PC**, under **Help**: a one-click report of everything the app depends on
 - Version shown in the window title and at the foot of the drive list
+
+## Screenshots
+
+These show the app's demo mode (`DriveBosher.exe --demo`). Every drive, serial number and reading in them is made up, and no real disk was touched.
+
+![A drive being erased: progress ring, stages and temperature warning](docs/screenshots/erasing.png)
+
+| Safe to pass on | Not fully cleared |
+|---|---|
+| ![An erased drive with no retired sectors, marked Safe to pass on](docs/screenshots/safe-to-pass-on.png) | ![An erased drive with 12 retired sectors, marked Not fully cleared](docs/screenshots/not-fully-cleared.png) |
+
+| Warnings shown on first launch | Certificate of erasure |
+|---|---|
+| ![The warnings shown before first use](docs/screenshots/welcome.png) | ![A one-page certificate of erasure for a demo drive](docs/screenshots/certificate.png) |
 
 ## How complete the erase is
 The default method is one pass of zeros over every sector the drive will let Windows address, followed by a full read-back. For a modern hard drive that is what NIST SP 800-88 calls **Clear**, and a single verified pass is enough: no software can recover what was there.
