@@ -48,7 +48,7 @@ If the app ever vanishes or shows **"Something went wrong"**, the full detail is
 
 1. Unplug every spare drive, so only the system drive is connected.
 2. Start `DriveBosher.exe` (not in demo mode) and accept the prompts above.
-3. Open the **?** help sheet and press **Check this PC**.
+3. Press **Help** at the top right, then **Check this PC**.
 4. Press **Copy report** and paste the text somewhere safe. Keep it with your notes.
 
 **What good looks like:** every row green, or amber only where noted.
@@ -203,7 +203,7 @@ If Windows pops up **"You need to format the disk"** or Disk Management offers t
 1. Press **Check it is empty**. It should now pass, as a second, independent read.
 2. Press **PDF report**. Open the certificate and check: model, full serial (it is meant to
    be in full here), size, method, bytes verified, the verdict, today's date, a certificate
-   number. The badge at the top right reads **PASS** only if a SMART test has also passed and
+   number. The badge reads **PASS** only if a SMART test has also passed and
    the verdict is Safe to pass on.
 3. Open `Documents\DriveBosher\Logs` and the `Results` folder. File names should look like
    `WDC_WD5000AAKX-00ERMA0_1234_9f3a07c2.log`: the model, the last four of the serial and a short
