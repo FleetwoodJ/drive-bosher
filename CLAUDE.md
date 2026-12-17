@@ -42,7 +42,7 @@ Switches: `--demo` (fake drives, touches no hardware), `--still` (no animation),
 | File | What's in it |
 |---|---|
 | `App.cs` | `MainForm`, the sidebar, every job (test, erase, verify), raw disk I/O in `Raw`, diskpart, smartctl, crash handler |
-| `Ata.cs` | ATA Sanitize via `IOCTL_ATA_PASS_THROUGH_DIRECT`. **Never tested on real hardware** |
+| `Ata.cs` | ATA Sanitize and the HPA/DCO hidden-area check via `IOCTL_ATA_PASS_THROUGH_DIRECT`. **Never tested on real hardware** |
 | `Check.cs` | The "Check this PC" self-check report |
 | `Core.cs` | Data types (`Disk`, `Smart`, `Record`, `Safety`, `Erasure`) and all user-facing wording in `Text_` |
 | `Ui.cs` | Theme, icons, and every custom control |
@@ -87,6 +87,7 @@ Everything left needs a Windows machine:
 
 - First real run. Start with **Check this PC** in the `?` menu before touching a drive.
 - ATA Sanitize against a sacrificial drive over direct SATA (not USB).
+- The hidden-area check over direct SATA, ideally on a drive with an HPA set (`hdparm -N` on Linux can set one).
 - Cross-check the health readings against CrystalDiskInfo.
 - Code signing — the exe is unsigned, so Windows warns on launch.
 - `Trusted()` in `App.cs` calls `WinVerifyTrust` and has never executed; if it misbehaves

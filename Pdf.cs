@@ -106,7 +106,7 @@ public static class Pdf {
     // A fingerprint of what the certificate says, so a changed copy can be told from the original
     public static string Fingerprint(Record r) {
         var text = string.Join("|", new[] { r.Model, r.Serial, r.Size.ToString(), r.TestType, r.TestResult, r.TestDate,
-            r.EraseResult, r.EraseDate, r.EraseTime, r.Mode, r.Verified.ToString(), r.CheckedDate, r.Hidden,
+            r.EraseResult, r.EraseDate, r.EraseTime, r.Mode, r.Verified.ToString(), r.CheckedDate, r.Hidden, r.HiddenChecked ? "asked" : "not asked",
             Text_.V(r.Reallocated), Text_.V(r.Pending), Text_.V(r.Hours), Verdict(r) });
         using (var sha = System.Security.Cryptography.SHA256.Create()) {
             var sum = sha.ComputeHash(Encoding.UTF8.GetBytes(text));
@@ -157,7 +157,7 @@ public static class Pdf {
         a = row(colL, a, "SMART overall", r.Healthy == null ? "Not read" : r.Healthy.Value ? "Passed" : "FAILED", r.Healthy == false ? Red : r.Healthy == true ? Green : Ink);
         a = row(colL, a, "Retired (reallocated) sectors", Dash(Text_.V(r.Reallocated)), r.Reallocated > 0 ? Red : Green);
         a = row(colL, a, "Pending sectors", Dash(Text_.V(r.Pending)), r.Pending > 0 ? Red : Green);
-        a = row(colL, a, "Hidden area reported", r.Hidden == "" ? "None found" : r.Hidden, r.Hidden == "" ? Green : Red);
+        a = row(colL, a, "Hidden area (HPA or DCO)", r.Hidden != "" ? r.Hidden + " found" : r.HiddenChecked ? "None found" : "Not checked", r.Hidden != "" ? Red : r.HiddenChecked ? Green : Amber);
         a = row(colL, a, "Power-on hours", Dash(Text_.V(r.Hours)), Ink);
 
         double b = section(colR, top, "ERASURE");

@@ -2,7 +2,7 @@
 
 ## 1.1 — 17 December 2026
 
-Fixes found reading the code before the first Windows run. 82 automated tests pass.
+Fixes found reading the code before the first Windows run. 94 automated tests pass.
 
 - Drive sanitize: the drive's progress and finished state are now read from the registers the
   ATA standard puts them in. Before, the erase would most likely have hung or ended early. A
@@ -36,6 +36,14 @@ Fixes found reading the code before the first Windows run. 82 automated tests pa
 - Windows DLLs are loaded from System32 only, so a DLL planted next to the exe is never used
 - A smartctl that hangs is stopped after two minutes instead of holding a job for ever
 - A serial, model or firmware string containing "HPA" or "DCO" no longer trips the hidden-area warning
+
+### Hidden areas
+- The drive itself is now asked whether it hides sectors from Windows: its reported size, its native
+  size and its factory size are compared, which finds a Host Protected Area or a Device
+  Configuration Overlay. The commands only read; nothing is changed on the drive. **Never tested on
+  real hardware**, and it needs a direct SATA connection, like Drive sanitize
+- When the drive cannot be asked (most USB adapters, NVMe), the certificate says *Not checked*
+  instead of *None found*, and the verdict text says hidden areas were not checked
 
 ## 1.0 — 17 December 2026
 

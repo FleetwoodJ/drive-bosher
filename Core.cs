@@ -48,6 +48,7 @@ public class Record {
     public string EraseResult = "Not run", EraseDate = "", EraseTime = "";
     public bool? Healthy;
     public string Hidden = "", CheckedDate = "", Link = "", Price = "", Country = "", Extras = "", Mode = "";
+    public bool HiddenChecked; // the drive was asked about hidden areas and answered
     public int Passes, Quantity = 1;
     public long Verified; // bytes confirmed to read back as zeros
     public long? HoursFirst, Hours, Cycles, Temp, Reallocated, Pending, Uncorrectable;
@@ -57,7 +58,7 @@ public class Record {
     public void ForgetResults() {
         TestType = ""; TestResult = "Not run"; TestDate = ""; EraseResult = "Not run"; EraseDate = ""; EraseTime = "";
         SmartSerial = ""; HoursFirst = null;
-        Verified = 0; CheckedDate = ""; Hidden = ""; Mode = ""; Passes = 0;
+        Verified = 0; CheckedDate = ""; Hidden = ""; HiddenChecked = false; Mode = ""; Passes = 0;
     }
     public void Apply(Smart s) {
         if (s.Model != "") Model = s.Model; if (s.Serial != "") Serial = SmartSerial = s.Serial;
@@ -99,7 +100,9 @@ public static class Safety {
             case Clean:
                 return r.Mode == Erasure.Purge
                     ? "The drive sanitized itself from its own firmware, which reaches retired sectors and hidden areas that overwriting cannot, and the whole drive then read back as zeros. This is what NIST calls Purge."
-                    : "Every sector that has ever held data was overwritten with zeros and read back. The drive reports no retired sectors and no hidden area, so nothing was left behind.";
+                    : r.HiddenChecked
+                    ? "Every sector that has ever held data was overwritten with zeros and read back. The drive reports no retired sectors and no hidden area, so nothing was left behind."
+                    : "Every sector Windows can reach was overwritten with zeros and read back, and the drive reports no retired sectors. It could not be asked about hidden areas, which is usual over USB. Connect it straight to SATA and run Check it is empty to rule them out.";
             case Risk:
                 if (Solid(r)) return "This is a solid state drive. It keeps spare copies of old data in flash that overwriting never reaches. If this drive held anything sensitive, destroy it, or use Drive sanitize or the maker's own secure erase.";
                 if (r.Hidden != "") return "The drive reports a " + r.Hidden + ", an area hidden from Windows that overwriting cannot reach. If this drive held anything sensitive, destroy it instead of passing it on.";

@@ -480,7 +480,7 @@ partial class MainForm : Form {
                 Tb = (int)Math.Round((long)rows[i, 1] / 1e12), Hours = (long)rows[i, 3], Reallocated = (int)rows[i, 4], Pending = (int)rows[i, 5],
                 Healthy = (string)rows[i, 6] != "Failed", TestType = "Full", TestResult = (string)rows[i, 6], TestDate = when.AddHours(9).ToString("d MMM yyyy HH:mm"),
                 EraseResult = (string)rows[i, 7], Rpm = 7200, FormFactor = "3.5 inches", Cycles = 14 + i };
-            if (r.Erased) { r.EraseDate = when.AddHours(12).ToString("d MMM yyyy HH:mm"); r.EraseTime = "15h 0" + i + "m"; r.Verified = (long)rows[i, 1] + 138625024L; }
+            if (r.Erased) { r.EraseDate = when.AddHours(12).ToString("d MMM yyyy HH:mm"); r.EraseTime = "15h 0" + i + "m"; r.Verified = (long)rows[i, 1] + 138625024L; r.HiddenChecked = true; }
             r.Link = "SATA"; r.Country = i == 0 ? "Thailand" : "";
             var disk = new Disk { Number = -1, Model = r.Model, Serial = r.Serial, Size = r.Size };
             old.Add(new DriveCard(this, disk, r, true) { Tag = r.Erased ? (object)when : null });
@@ -663,10 +663,24 @@ partial class MainForm : Form {
             if (text.IndexOf(flag, StringComparison.OrdinalIgnoreCase) >= 0) return flag.StartsWith("D") ? "DCO" : "HPA";
         return null;
     }
-    public string HiddenArea(DriveCard c) {
-        if (demo || Smartctl() == null) return null;
+    // Asks the drive itself first. looked is true only when the drive answered, so "none" is never claimed without asking.
+    public string HiddenArea(DriveCard c, out bool looked, out string why) {
+        looked = false; why = "";
+        if (demo) { looked = true; return null; }
+        var found = Ata.HiddenArea(c.Disk.Number, out why);
+        if (found != null) { looked = true; return found == "" ? null : found; }
+        if (Smartctl() == null) return null;
         // Short timeout, because the confirmation dialog waits on this
         try { return Hidden(SmartCall(c.Disk.Number, "-i -j", 10000)); } catch (Exception) { return null; }
+    }
+    // Records what was found, or that nothing could be checked, and says so in the log
+    void NoteHidden(DriveCard c) {
+        bool looked; string why;
+        var hidden = HiddenArea(c, out looked, out why);
+        c.Rec.Hidden = hidden ?? ""; c.Rec.HiddenChecked = looked || hidden != null;
+        if (hidden != null) Log(c, "WARNING: the drive reports a " + hidden + ", so some sectors are hidden from Windows and will not be erased");
+        else if (!looked) Log(c, "Hidden areas not checked: " + why + ". This is normal over USB");
+        else Log(c, "No hidden area: the drive shows Windows every sector it has");
     }
     // Reads the whole drive and proves every sector is still zero. Writes nothing.
     public void CheckEmpty(DriveCard c) {
@@ -696,7 +710,7 @@ partial class MainForm : Form {
                 if (was) Log(c, "Data was found, so this drive no longer counts as erased");
                 throw;
             }
-            c.Rec.Verified = covered; c.Rec.CheckedDate = DateTime.Now.ToString("d MMM yyyy HH:mm"); c.Rec.Hidden = HiddenArea(c) ?? ""; Save(c.Rec);
+            c.Rec.Verified = covered; c.Rec.CheckedDate = DateTime.Now.ToString("d MMM yyyy HH:mm"); NoteHidden(c); Save(c.Rec);
             Log(c, "Checked " + covered.ToString("N0") + " bytes (" + Text_.Big(covered) + "): every one a zero, nothing was written");
         }, true);
     }
@@ -714,9 +728,7 @@ partial class MainForm : Form {
             c.Progress("", "", "", "", 0);
             Recheck(c.Disk);
             if (Smartctl() != null) try { ReadSmart(c); } catch (DriveChanged) { throw; } catch (Exception ex) { Log(c, ex.Message); }
-            var hidden = HiddenArea(c);
-            c.Rec.Hidden = hidden ?? "";
-            if (hidden != null) Log(c, "WARNING: the drive reports a " + hidden + ", so some sectors may be hidden from Windows and will not be erased");
+            NoteHidden(c);
             var start = DateTime.Now;
             c.Rec.EraseResult = "Failed"; c.Rec.EraseDate = start.ToString("d MMM yyyy HH:mm"); c.Rec.EraseTime = "";
             c.Rec.Verified = 0; c.Rec.CheckedDate = ""; // nothing from before this erase may vouch for it

@@ -35,6 +35,34 @@ static class Tests {
         Check(MainForm.Hidden("{\"smartctl\":{\"messages\":[{\"string\":\"Host Protected Area is enabled\"}]}}") == "HPA", "a reported Host Protected Area is still caught");
         Check(MainForm.Hidden("not json, but mentions a Device Configuration Overlay") == "DCO", "plain text is still searched");
 
+        Console.WriteLine("Hidden areas, asked of the drive itself");
+        Func<long, ushort, ushort, ushort, byte[]> identify = (sectors, w82, w83, w119) => {
+            var id = new byte[512];
+            Action<int, ushort> put = (w, v) => { id[w * 2] = (byte)v; id[w * 2 + 1] = (byte)(v >> 8); };
+            put(82, w82); put(83, w83); put(119, w119);
+            put(60, (ushort)Math.Min(sectors, 0x0FFFFFFF)); put(61, (ushort)(Math.Min(sectors, 0x0FFFFFFF) >> 16));
+            for (int i = 0; i < 4; i++) put(100 + i, (ushort)(sectors >> (16 * i)));
+            return id;
+        };
+        var big = Ata.ReadIdentity(identify(19532873728L, 0x0400, 0x4400 | 0x0800, 0x4100));
+        Check(big.Wide && big.Sectors == 19532873728L, "a 10 TB drive's size is read from the 48-bit words");
+        Check(big.Hpa && big.Dco && big.Amac, "HPA, DCO and accessible-max support are read");
+        var old_ = Ata.ReadIdentity(identify(78165360, 0x0400, 0x4000, 0));
+        Check(!old_.Wide && old_.Sectors == 78165360 && !old_.Amac, "an old 28-bit drive's size is read from words 60-61");
+        Check(!Ata.ReadIdentity(identify(1000, 0xFFFF, 0xFFFF, 0xFFFF)).Hpa, "a blank feature word is not taken as support");
+        Check(Ata.Lba(new byte[] { 0, 0, 0xFF, 0x3F, 0x8A, 0x40, 0x50, 0 }, new byte[] { 0, 0, 0x8C, 0x04, 0, 0, 0, 0 }, true) == 0x048C8A3FFFL, "48-bit native max is put back together from both register sets");
+        Check(Ata.Lba(new byte[] { 0, 0, 0x6F, 0xBB, 0xA8, 0x44, 0x50, 0 }, new byte[8], false) == 0x4A8BB6FL, "28-bit native max takes its top bits from the device register");
+        Check(Ata.Judge(1000, 1000, 1000) == "", "a drive that shows every sector has no hidden area");
+        Check(Ata.Judge(900, 1000, 1000) == "HPA", "fewer sectors than the native size is an HPA");
+        Check(Ata.Judge(1000, 1000, 1200) == "DCO", "a native size below the factory size is a DCO");
+        var unasked = new Record { EraseResult = "Passed", Healthy = true, Mode = Erasure.Clear, Reallocated = 0, Pending = 0, Rpm = 7200 };
+        Check(Safety.Why(unasked).Contains("could not be asked"), "an erase where the drive was never asked says hidden areas were not checked");
+        unasked.HiddenChecked = true;
+        Check(Safety.Why(unasked).Contains("no hidden area"), "and only claims no hidden area once the drive has answered");
+        var asked = new Record { Model = "m", Serial = "s", EraseResult = "Passed" }; var notAsked = new Record { Model = "m", Serial = "s", EraseResult = "Passed" };
+        asked.HiddenChecked = true;
+        Check(Pdf.Fingerprint(asked) != Pdf.Fingerprint(notAsked), "the fingerprint covers whether hidden areas were checked");
+
         Console.WriteLine("ATA sanitize command, built without a drive");
         byte[] cur, prev;
         Ata.TaskFiles(Ata.OverwriteExt, Ata.OverwriteCount(1), Ata.OverwriteLba(0), Ata.SanitizeCommand, out cur, out prev);
