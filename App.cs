@@ -635,7 +635,7 @@ partial class MainForm : Form {
     public string HiddenArea(DriveCard c, out bool looked, out string why) {
         looked = false; why = "";
         if (demo) { looked = true; return null; }
-        var found = Ata.HiddenArea(c.Disk.Number, out why);
+        var found = Ata.HiddenArea(c.Disk.Number, c.Disk.Size, out why);
         if (found != null) { looked = true; return found == "" ? null : found; }
         if (Smartctl() == null) return null;
         // Short timeout, because the confirmation dialog waits on this
@@ -647,7 +647,7 @@ partial class MainForm : Form {
         var hidden = HiddenArea(c, out looked, out why);
         c.Rec.Hidden = hidden ?? ""; c.Rec.HiddenChecked = looked || hidden != null;
         if (hidden != null) Log(c, "WARNING: the drive reports a " + hidden + ", so some sectors are hidden from Windows and will not be erased");
-        else if (!looked) Log(c, "Hidden areas not checked: " + why + ". This is normal over USB");
+        else if (!looked) Log(c, "Hidden areas not checked: " + why + ". Some USB adapters will not pass these questions through to the drive");
         else Log(c, "No hidden area: the drive shows Windows every sector it has");
     }
     // Reads the whole drive and proves every sector is still zero. Writes nothing.

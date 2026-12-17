@@ -11,6 +11,7 @@ wrong, keep the evidence listed under it, and fix that before going on.
 | 3. Check it is empty | The app can read a whole drive, and catches data when it finds it | Reads only | Minutes to hours |
 | 4. A real Clear | Writing, reading back, stopping, the verdict and the certificate | Erases one spare drive | Hours |
 | 5. ATA Sanitize | The drive's own firmware erase, over direct SATA | Erases one sacrificial drive | Hours |
+| 6. Your USB adapter | Whether the hidden-area check and Drive sanitise work through it | Reads, then erases the step 5 drive | Hours |
 
 
 ## BEFORE YOU START
@@ -229,7 +230,9 @@ drive's progress was fixed in v1.1 to match the ATA standard, so do not use v1.0
 **Set up:**
 
 1. Use a SATA drive you are prepared to lose. Connect it **straight to a motherboard SATA
-   port**. A USB dock or adapter will not pass the command through.
+   port**. Do it over SATA first, even if you normally use a USB adapter, so a problem with
+   the adapter cannot be mistaken for a problem with the drive or the app. Step 6 tries the
+   adapter.
 2. In the BIOS, the SATA mode should be **AHCI**, not RAID or Intel RST.
 3. Fully power on from cold. If the drive has been through a sleep, that is fine too: a
    sleep and wake often clears a BIOS freeze.
@@ -286,10 +289,58 @@ whether Windows passes SANITIZE through at all on a motherboard port, how long t
 against the estimate on the confirmation sheet, and whether the bar moved smoothly.
 
 
+## 6. YOUR USB ADAPTER
+
+The app sends the hidden-area questions and SANITIZE straight to the drive when it can. When
+Windows will not do that, which is always the case over USB, it sends them again wrapped in a
+standard SCSI command (ATA PASS-THROUGH, the same route smartctl uses to read SMART over USB)
+for the adapter's bridge chip to unwrap. Whether that works depends on the chip, so this step
+finds out. Use the step 5 drive, so you already know the drive itself is fine.
+
+**Find out which chip the adapter has** (Wavlink do not publish it). Plug the adapter in with
+a drive attached, open Device Manager, find the drive under **Disk drives**, then
+**Properties → Details → Hardware Ids**. Note the first line, or the `VID_` part of the
+matching entry under **Universal Serial Bus controllers → USB Attached SCSI (UAS) Mass
+Storage Device** (or USB Mass Storage Device):
+`VID_152D` is JMicron, `VID_174C` is ASMedia, `VID_2109` is VIA, `VID_0BDA` is Realtek.
+Also note whether it shows as **UAS**.
+
+**Run it:**
+
+1. With the drive in the adapter, press **Check it is empty**. Afterwards the log says either
+   `No hidden area: the drive shows Windows every sector it has`, which means the adapter
+   passed the questions through, or `Hidden areas not checked: …` with the reason.
+2. If you set a hidden area on purpose (`hdparm -N` on Linux), it should say `WARNING: the
+   drive reports a HPA`, exactly as it did over SATA. If it says no hidden area on a drive
+   you know has one, **stop here** and send the log: that would be a false all-clear.
+3. **Full erase**, choose **Drive sanitise**. The support check comes first, before anything
+   is written. If the adapter blocks the command it stops there with
+   `This drive cannot be sanitised here: the drive or its adapter refused the SANITIZE
+   command (the USB adapter does not pass this command through to the drive)`, or
+   `… so the sanitise could not be followed`. Either is a safe outcome, not a fault.
+4. If it starts, watch that the bar moves as it did over SATA.
+
+**Known adapter quirks:**
+
+- Some bridge chips block SANITIZE, or DEVICE CONFIGURATION IDENTIFY (used for the DCO
+  check), while passing everything else. The app then says why and carries on as before.
+- Some adapters, this Wavlink included, put the drive to sleep after a few minutes with no
+  activity. The app asks the drive for its progress every five seconds, which should keep
+  it awake. Note it if the drive spins down or the app says it stopped answering.
+- Some adapters drop off USB during a long, silent command. A drive that loses its
+  connection mid-sanitise carries on, and one that loses power resumes when it next powers
+  on. Follow **If it seems stuck** in step 5. Do not unplug the adapter's power.
+- If the adapter garbles a reply, the app treats it as no answer: hidden areas are marked
+  **Not checked** and Drive sanitise is not run. It never turns a garbled reply into a pass.
+
+**Write down:** the `VID_` and `PID_`, whether it showed as UAS, and what each of the three
+log lines above said.
+
+
 ## WHAT TO SEND BACK AFTER EACH STEP
 
 - The copied **Check this PC** report (step 1).
 - Screenshots of anything that looks wrong, with the display scale.
 - The drive's log from `Documents\DriveBosher\Logs`, which has the serial masked.
 - `Documents\DriveBosher\crash.log`, if it exists.
-- For step 4 and 5, the PDF certificate, so the wording can be checked against what happened.
+- For steps 4 to 6, the PDF certificate, so the wording can be checked against what happened.

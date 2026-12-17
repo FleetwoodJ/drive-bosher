@@ -7,6 +7,7 @@ using System.Text;
 static class Tests {
     static int failed, total;
     static void Check(bool ok, string what) { total++; if (!ok) failed++; Console.WriteLine((ok ? "  pass  " : "  FAIL  ") + what); }
+    static byte[] Flip(byte[] b, int at) { b[at] ^= 0x10; return b; }
     static bool Throws<T>(Action a) where T : Exception { try { a(); return false; } catch (T) { return true; } }
 
     static string Json(string serial, int realloc = 0, bool passed = true, int value = 100) {
@@ -102,6 +103,88 @@ static class Tests {
         Check(state(0x80, 0xFF, 0xFF, 0x50) == Ata.Done, "finished without error is Done, whatever the progress figure says");
         Check(state(0x00, 0xFF, 0xFF, 0x50) == Ata.Failed, "not running and not finished cleanly is Failed");
         Check(state(0xC0, 0x00, 0x10, 0x51) == Ata.Failed, "an aborted status command is Failed");
+
+        Console.WriteLine("Through a USB adapter (SCSI/ATA Translation), with a pretend bridge");
+        var cdb = Ata.Cdb(new Ata.Command { Feature = Ata.OverwriteExt, Count = 1, Lba = Ata.OverwriteLba(0), Code = Ata.SanitizeCommand });
+        Check(cdb.Length == 16 && cdb[0] == 0x85 && cdb[1] == 0x07 && cdb[2] == 0x20, "SANITIZE goes as ATA PASS-THROUGH (16), 48-bit, non-data, asking for the registers back");
+        Check(cdb[4] == 0x14 && cdb[6] == 0x01 && cdb[14] == 0xB4 && cdb[13] == 0x40, "feature, count, command and LBA mode sit where the bridge looks for them");
+        Check(cdb[9] == 0x57 && cdb[11] == 0x4F, "the drive's required key reaches LBA 47:32");
+        var idCdb = Ata.Cdb(new Ata.Command { Count = 1, Code = Ata.IdentifyCommand, Wide = false, Read = true });
+        Check(idCdb[1] == 0x08 && idCdb[2] == 0x2E && idCdb[6] == 1 && idCdb[14] == 0xEC, "IDENTIFY goes 28-bit, PIO in, one 512-byte block");
+        var nmCdb = Ata.Cdb(new Ata.Command { Lba = 0x0ABCDEF, Code = Ata.ReadNativeMax, Wide = false });
+        Check(nmCdb[13] == 0x40 && nmCdb[7] == 0 && nmCdb[9] == 0, "a 28-bit command leaves the upper bytes empty");
+        Check(Ata.Changes(new Ata.Command { Code = Ata.SanitizeCommand, Feature = Ata.OverwriteExt }) && !Ata.Changes(new Ata.Command { Code = Ata.SanitizeCommand, Feature = Ata.StatusExt })
+            && !Ata.Changes(new Ata.Command { Code = Ata.IdentifyCommand }), "only starting a sanitise counts as changing the drive");
+
+        // Builds the sense data a bridge sends back: descriptor format, ATA Status Return descriptor
+        Func<byte[], byte[], bool, byte[]> sense = (c, p, extend) => new byte[] { 0x72, 0x01, 0x00, 0x1D, 0, 0, 0, 14,
+            0x09, 0x0C, (byte)(extend ? 1 : 0), c[0], p[1], c[1], p[2], c[2], p[3], c[3], p[4], c[4], c[5], c[6] };
+        byte[] rc, rp;
+        Check(Ata.Registers(sense(new byte[] { 0, 0, 0xFF, 0x3F, 0x8A, 0x40, 0x50, 0 }, new byte[] { 0, 0x80, 0x8C, 0x04, 0, 0, 0, 0 }, true), out rc, out rp)
+            && Ata.Lba(rc, rp, true) == 0x048C8A3FFFL && rp[1] == 0x80, "the registers are read back from the sense data, upper bytes included");
+        Check(Ata.Registers(sense(new byte[] { 0, 0, 1, 2, 3, 0x40, 0x50, 0 }, new byte[8], false), out rc, out rp) && rp == null, "without the extend flag the upper bytes are not trusted");
+        Check(!Ata.Registers(new byte[] { 0x70, 0, 0x05, 0, 0, 0, 0, 10, 0, 0, 0, 0, 0x20, 0 }, out rc, out rp), "fixed-format sense, which loses the upper bytes, is not read as registers");
+        Check(!Ata.Registers(new byte[] { 0x72, 0x05, 0x24, 0x00, 0, 0, 0, 0 }, out rc, out rp), "a refusal with no descriptor has no registers");
+
+        var wide = new Ata.Command { Code = Ata.SanitizeCommand };
+        var good = Ata.Bridge(wide, new Ata.ScsiReply { Ok = true, Status = 2, Sense = sense(new byte[] { 0, 0, 0, 0x80, 0, 0x40, 0x50, 0 }, new byte[] { 0, 0x40, 0, 0, 0, 0, 0, 0 }, true) });
+        int prog;
+        Check(good.Ok && good.Task != null && Ata.State(good.Task, good.Previous, out prog) == Ata.Working && prog == 0x8000, "sanitise progress can be followed through the bridge");
+        var refused = Ata.Bridge(wide, new Ata.ScsiReply { Ok = true, Status = 2, Sense = new byte[] { 0x72, 0x05, 0x24, 0x00, 0, 0, 0, 0 } });
+        Check(!refused.Ok && refused.Why.Contains("does not pass"), "a bridge that blocks the command is a refusal, with the reason");
+        var silent = Ata.Bridge(wide, new Ata.ScsiReply { Ok = true, Status = 0 });
+        Check(silent.Ok && silent.Task == null, "a bridge that ignores the request for registers gives none, rather than empty ones");
+        var zeros = Ata.Bridge(wide, new Ata.ScsiReply { Ok = true, Status = 2, Sense = sense(new byte[8], new byte[8], true) });
+        Check(zeros.Task == null, "registers of all zeros, from a drive that is not even ready, are thrown away");
+        var short48 = Ata.Bridge(wide, new Ata.ScsiReply { Ok = true, Status = 2, Sense = sense(new byte[] { 0, 0, 0, 0, 0, 0x40, 0x50, 0 }, new byte[8], false) });
+        Check(short48.Task == null, "a 48-bit reply without its upper bytes is thrown away");
+        var dead = Ata.Bridge(wide, new Ata.ScsiReply { Ok = false, Error = 1167 });
+        Check(!dead.Ok && dead.Why.Contains("adapter"), "an unplugged adapter is a failure");
+
+        // A pretend drive: 1000 sectors shown, with an HPA hiding 100 more, behind a bridge that does or does not cooperate
+        Func<long, byte[]> ident = sectors => {
+            var id = identify(sectors, 0x0400, 0x4400, 0x4000);
+            id[510] = 0xA5; int sum = 0; for (int i = 0; i < 511; i++) sum += id[i]; id[511] = (byte)(-sum & 0xFF);
+            return id;
+        };
+        string mode = "good";
+        Ata.DirectHook = (disk, c) => new Ata.Reply { Ok = false, Error = 1 }; // Windows will not send ATA commands over USB
+        Ata.ScsiHook = (disk, block, read, seconds) => {
+            byte code = block[14];
+            if (mode == "blocks" && code != Ata.IdentifyCommand) return new Ata.ScsiReply { Ok = true, Status = 2, Sense = new byte[] { 0x72, 0x05, 0x24, 0x00, 0, 0, 0, 0 } };
+            if (code == Ata.IdentifyCommand) return new Ata.ScsiReply { Ok = true, Status = mode == "garbled" ? (byte)0 : (byte)2, Data = mode == "garbled" ? Flip(ident(1000), 200) : ident(1000),
+                Sense = sense(new byte[] { 0, 0, 0, 0, 0, 0x40, 0x50, 0 }, new byte[8], false) };
+            long max = mode == "zeros" ? 0 : 1099; // the bridge says it worked but hands back nothing
+            return new Ata.ScsiReply { Ok = true, Status = 2, Sense = sense(new byte[] { 0, 0, (byte)max, (byte)(max >> 8), (byte)(max >> 16), 0x40, mode == "zeros" ? (byte)0x40 : (byte)0x50, 0 },
+                new byte[] { 0, 0, (byte)(max >> 24), (byte)(max >> 32), (byte)(max >> 40), 0, 0, 0 }, true) };
+        };
+        try {
+            string why;
+            Check(Ata.HiddenArea(1, 512000, out why) == "HPA", "an HPA is found through a cooperative USB adapter");
+            mode = "blocks";
+            Check(Ata.HiddenArea(1, 512000, out why) == null && why.Contains("native size"), "a bridge that blocks READ NATIVE MAX leaves it Not checked");
+            mode = "zeros";
+            Check(Ata.HiddenArea(1, 512000, out why) == null, "a bridge that answers with empty registers leaves it Not checked, never None found");
+            mode = "garbled";
+            Check(Ata.HiddenArea(1, 512000, out why) == null && why.Contains("garbled"), "IDENTIFY with a broken checksum is not trusted");
+            mode = "good";
+            Check(Ata.HiddenArea(1, 999 * 512, out why) == null, "nor is one that does not match the size Windows sees");
+            Check(Ata.Supported(1, out why), "a cooperative bridge lets the drive be sanitised");
+            mode = "blocks";
+            Check(!Ata.Supported(1, out why) && why.Contains("does not pass"), "a bridge that blocks SANITIZE means no Drive sanitise, with the reason");
+            Ata.ScsiHook = (disk, block, read, seconds) => new Ata.ScsiReply { Ok = true, Status = 0 };
+            Check(!Ata.Supported(1, out why) && why.Contains("could not be followed"), "nor when the bridge cannot hand back the drive's progress");
+            int seen;
+            Check(Ata.Status(1, out seen) == Ata.NoAnswer, "and a progress check with no registers is no answer, never finished");
+            Ata.DirectHook = (disk, c) => new Ata.Reply { Ok = true, Task = new byte[8], Previous = new byte[8] }; // Windows passed it, but the registers are blank
+            Check(!Ata.Supported(1, out why), "blank registers on the direct route are no answer either");
+            int sent = 0;
+            Ata.DirectHook = (disk, c) => new Ata.Reply { Ok = false, Error = 1117 }; // a real I/O error, not "cannot do ATA"
+            Ata.ScsiHook = (disk, block, read, seconds) => { sent++; return new Ata.ScsiReply { Ok = true, Status = 0 }; };
+            Check(Throws<Exception>(() => Ata.Start(1, 0)) && sent == 0, "a sanitise that failed on the direct route is never sent a second time");
+            Ata.DirectHook = (disk, c) => new Ata.Reply { Ok = false, Error = 1 };
+            Check(Throws<Exception>(() => Ata.Start(1, 0)) && sent == 1, "and one the bridge took without a reply counts as failed, not started");
+        } finally { Ata.DirectHook = null; Ata.ScsiHook = null; }
 
         Console.WriteLine("What each method is");
         foreach (var m in Erasure.All) {

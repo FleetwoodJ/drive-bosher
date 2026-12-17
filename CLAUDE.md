@@ -4,7 +4,7 @@ A Windows desktop app that fully erases hard drives, runs SMART tests, and issue
 certificate of erasure. Written for Joseph, who refurbishes and resells drives and needs
 to be able to say honestly that nothing on a drive can be recovered.
 
-**Status: never yet run on Joseph's hardware.** It compiles clean, 115 automated tests pass,
+**Status: never yet run on Joseph's hardware.** It compiles clean, 143 automated tests pass,
 and on every push GitHub's Windows machine erases and reads back a virtual disk with the
 app's own code and opens the app (see CI below). No part of it has run against a real drive.
 The first run on his own PC is the next milestone.
@@ -16,7 +16,7 @@ on stock Windows with nothing to install.
 
 ```sh
 sh build.sh        # produces DriveBosher.exe
-sh tests/run.sh    # 115 tests, must all pass before a commit
+sh tests/run.sh    # 143 tests, must all pass before a commit
 ```
 
 Needs `mono` (`brew install mono` on macOS). There is no .NET SDK dependency and no
@@ -55,7 +55,7 @@ Switches: `--demo` (fake drives, touches no hardware), `--still` (no animation),
 | File | What's in it |
 |---|---|
 | `App.cs` | `MainForm`, the sidebar, every job (test, erase, verify), raw disk I/O in `Raw`, diskpart, smartctl, crash handler |
-| `Ata.cs` | ATA Sanitize and the HPA/DCO hidden-area check via `IOCTL_ATA_PASS_THROUGH_DIRECT`. **Never tested on real hardware** |
+| `Ata.cs` | ATA Sanitize and the HPA/DCO hidden-area check via `IOCTL_ATA_PASS_THROUGH_DIRECT`, falling back to SAT ATA PASS-THROUGH (16) via `IOCTL_SCSI_PASS_THROUGH_DIRECT` for USB adapters. **Never tested on real hardware** |
 | `Check.cs` | The "Check this PC" self-check report |
 | `Core.cs` | Data types (`Disk`, `Smart`, `Record`, `Safety`, `Erasure`) and all user-facing wording in `Text_` |
 | `UI.cs` | Theme, icons, and every custom control |
@@ -102,6 +102,7 @@ Everything left needs a Windows machine:
 - First real run. Start with **Check this PC**, under **Help**, before touching a drive.
 - ATA Sanitize against a sacrificial drive over direct SATA (not USB).
 - The hidden-area check over direct SATA, ideally on a drive with an HPA set (`hdparm -N` on Linux can set one).
+- Both again through Joseph's USB adapter (Wavlink RC-ST503P / WL-ST345AP, chip unknown), step 6 of `docs/FIRST-WINDOWS-RUN.md`.
 - Cross-check the health readings against CrystalDiskInfo.
 - The update check reads `releases/latest` without signing in, so it finds nothing while the
   repository is private. Joseph chose to leave it that way for now (17 December 2026).
