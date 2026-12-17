@@ -8,7 +8,7 @@ using System.Windows.Forms;
 // One drive in the list. It also holds that drive's job state.
 class DriveCard : Control {
     public Disk Disk; public Record Rec; public readonly MainForm App;
-    public volatile bool Busy, Stop;
+    public volatile bool Busy, Stop, Unstoppable;
     public readonly bool Archived;
     public string Stage = "", Note = "", Rate = "", Left_ = "", Finish = "", Amount = "";
     public int Pct, Step = -1; // which of Stages is running
@@ -117,7 +117,11 @@ class Detail : Panel {
         Erase = new Btn("Full erase", Kind.Danger, delegate { app.Erase(Card); }, "erase");
         Quick = new Btn("Quick SMART test", Kind.Secondary, delegate { app.SelfTest(Card, false); }, "bolt");
         Full = new Btn("Full SMART test", Kind.Secondary, delegate { app.SelfTest(Card, true); }, "pulse");
-        Stop = new Btn("Stop", Kind.Secondary, delegate { var c = Card; if (c != null && Msg.Ask(app, "A stopped erase counts as failed.", "Stop this job?")) c.Stop = true; }, "stop");
+        Stop = new Btn("Stop", Kind.Secondary, delegate {
+            var c = Card; if (c == null) return;
+            if (c.Unstoppable) { Msg.Info(app, "A drive sanitize runs inside the drive itself and cannot be called off. It carries on even if the PC is restarted, and the drive stays unusable until it finishes.", "This one cannot be stopped"); return; }
+            if (Msg.Ask(app, "A stopped erase counts as failed.", "Stop this job?")) c.Stop = true;
+        }, "stop");
         Health = new Btn("Health details", Kind.Secondary, delegate { app.ShowHealth(Card); }, "heart");
         Report = new Btn("PDF report", Kind.Secondary, delegate { app.Export(Card); }, "file");
         Listing = new Btn("Write listing", Kind.Secondary, delegate { app.Listing(Card); }, "tag");

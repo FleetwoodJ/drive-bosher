@@ -149,10 +149,11 @@ public static class Pdf {
         a = row(colL, a, "Power-on hours", Dash(Text_.V(r.Hours)), Ink);
 
         double b = section(colR, top, "ERASURE");
-        bool three = r.Passes == 3;
-        b = row(colR, b, "Method", three ? "Three-pass overwrite" : "NIST SP 800-88 Clear", Ink);
-        b = row(colR, b, "Technique", three ? "Random, random, then zeros, every addressable sector" : "Single pass of zeros, every addressable sector", Ink);
-        b = row(colR, b, "Write passes", r.Erased ? (three ? "3" : "1") : "0", Ink);
+        var mode = r.Mode == "" ? (r.Passes == 3 ? Erasure.Clear3 : Erasure.Clear) : r.Mode;
+        bool three = mode == Erasure.Clear3;
+        b = row(colR, b, "Method", Erasure.Method(mode), Ink);
+        b = row(colR, b, "Technique", Erasure.Technique(mode), Ink);
+        b = row(colR, b, "Write passes", r.Erased ? Erasure.Passes(mode) : "0", Ink);
         b = row(colR, b, "Verification", r.Erased ? "Total: every sector read back" : "Not done", r.Erased ? Green : Ink);
         b = row(colR, b, "Bytes confirmed zero", r.Verified > 0 ? r.Verified.ToString("N0") : "None", r.Verified > 0 ? Green : Ink);
         b = row(colR, b, "Started", r.EraseDate, Ink);
@@ -186,8 +187,9 @@ public static class Pdf {
         p.Text(Page.M + 262, y - 16, org == "" ? "" : org, 10, true, Ink);
         p.Rule(Page.M + 262, y - 22, 190, Ink);
         p.Text(Page.M + 262, y - 34, "Date  " + (r.EraseDate == "" ? "" : r.EraseDate), 7.5f, false, Grey);
-        Footer(p, number, of, y - 112, three
-            ? "Three write passes over every addressable sector (random, random, zeros), then a full read-back to confirm every byte is zero."
+        Footer(p, number, of, y - 112, mode == Erasure.Purge
+            ? "The drive's own firmware overwrote every sector it holds, including any it has retired, then a full read-back confirmed every byte is zero."
+            : three ? "Three write passes over every addressable sector (random, random, zeros), then a full read-back to confirm every byte is zero."
             : "One pass of zeros to every addressable sector, then a full read-back to confirm every byte is zero.");
         return p;
     }

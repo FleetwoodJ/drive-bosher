@@ -466,7 +466,7 @@ partial class MainForm : Form {
             catch (OperationCanceledException) { stopped = true; Log(c, name + " stopped by user"); }
             catch (Exception ex) { problem = true; Log(c, "ERROR: " + ex.Message); }
             BeginInvoke((Action)delegate {
-                c.Busy = false; c.Idle(); if (--running == 0) Guard(false);
+                c.Busy = false; c.Unstoppable = false; c.Idle(); if (--running == 0) Guard(false);
                 if (!real || stopped) return;
                 bool bad = problem || c.Rec.TestResult == "Failed" || c.Rec.EraseResult == "Failed";
                 Alert(bad);
@@ -604,10 +604,13 @@ partial class MainForm : Form {
 
     public void Erase(DriveCard c) {
         if (c == null) return;
-        int passes = demo ? 1 : Choose(c);
-        if (passes == 0) return;
-        c.Stages = passes == 1 ? new[] { "Prepare", "Write zeros", "Read back" }
-            : new[] { "Prepare", "Pass 1 random", "Pass 2 random", "Pass 3 zeros", "Read back" };
+        string mode = demo ? Erasure.Clear : Choose(c);
+        if (mode == "") return;
+        int passes = mode == Erasure.Clear3 ? 3 : 1;
+        c.Stages = mode == Erasure.Purge ? new[] { "Prepare", "Drive sanitize", "Read back" }
+            : mode == Erasure.Clear3 ? new[] { "Prepare", "Pass 1 random", "Pass 2 random", "Pass 3 zeros", "Read back" }
+            : new[] { "Prepare", "Write zeros", "Read back" };
+        c.Unstoppable = mode == Erasure.Purge;
         Job(c, "ERASING", delegate {
             c.Progress("", "", "", "", 0);
             Recheck(c.Disk);
@@ -616,7 +619,12 @@ partial class MainForm : Form {
             c.Rec.Hidden = hidden ?? "";
             if (hidden != null) Log(c, "WARNING: the drive reports a " + hidden + ", so some sectors may be hidden from Windows and will not be erased");
             var start = DateTime.Now;
-            c.Rec.EraseResult = "Failed"; c.Rec.EraseDate = start.ToString("d MMM yyyy HH:mm"); c.Rec.EraseTime = ""; c.Rec.Passes = passes; Save(c.Rec);
+            c.Rec.EraseResult = "Failed"; c.Rec.EraseDate = start.ToString("d MMM yyyy HH:mm"); c.Rec.EraseTime = "";
+            c.Rec.Passes = passes; c.Rec.Mode = mode; Save(c.Rec);
+            if (mode == Erasure.Purge) {
+                string why;
+                if (!Ata.Supported(c.Disk.Number, out why)) throw new Exception("This drive cannot be sanitized here: " + why);
+            }
             // Remove partitions first: Windows blocks raw writes inside mounted volumes
             Recheck(c.Disk);
             c.Set("ERASING", "Removing the partitions.", 0);
@@ -624,15 +632,29 @@ partial class MainForm : Form {
             Thread.Sleep(3000); Recheck(c.Disk);
             var after = Query().Find(k => k.Number == c.Disk.Number);
             if (after == null || after.Partitions != 0) throw new Exception("Could not remove the partitions: " + o);
-            for (int turn = 0; turn <= passes; turn++) {
+            if (mode == Erasure.Purge) {
+                Log(c, "Asking the drive to sanitize itself (ATA SANITIZE OVERWRITE)");
+                c.Set("ERASING", "", 0); c.Progress("", "", "", "", 1);
+                Ata.Start(c.Disk.Number, 0);
+                var began = DateTime.Now; int seen;
+                Thread.Sleep(3000);
+                while (Ata.Running(c.Disk.Number, out seen)) {
+                    int percent = seen < 0 ? 0 : (int)(seen * 100L / 65535);
+                    c.Set("ERASING", "", percent);
+                    c.Progress("the drive is working on its own", "started " + began.ToString("HH:mm"), "it cannot be stopped", "", 1);
+                    Thread.Sleep(5000);
+                }
+                Log(c, "The drive reports the sanitize is finished");
+            }
+            for (int turn = mode == Erasure.Purge ? passes : 0; turn <= passes; turn++) {
                 bool write = turn < passes;
-                int mode = !write ? Raw.Verify : turn == passes - 1 ? Raw.Zeros : Raw.Random;
+                int fill = !write ? Raw.Verify : turn == passes - 1 ? Raw.Zeros : Raw.Random;
                 var began = DateTime.Now; var shown = DateTime.MinValue; var checkedTemp = DateTime.MinValue;
-                string what = !write ? "Reading back" : mode == Raw.Zeros ? "Writing zeros" + (passes > 1 ? " (pass " + (turn + 1) + " of " + passes + ")" : "")
+                string what = !write ? "Reading back" : fill == Raw.Zeros ? "Writing zeros" + (passes > 1 ? " (pass " + (turn + 1) + " of " + passes + ")" : "")
                     : "Writing random data (pass " + (turn + 1) + " of " + passes + ")";
                 Log(c, what);
                 Recheck(c.Disk); // disk numbers can move if something is unplugged
-                long covered = Raw.Pass(c.Disk.Number, c.Disk.Size, mode, () => c.Stop, (done, total) => {
+                long covered = Raw.Pass(c.Disk.Number, c.Disk.Size, fill, () => c.Stop, (done, total) => {
                     if ((DateTime.Now - shown).TotalMilliseconds < 700 && done != total) return;
                     shown = DateTime.Now;
                     if ((shown - checkedTemp).TotalSeconds >= 60) { checkedTemp = shown; CheckTemperature(c); }
@@ -645,7 +667,7 @@ partial class MainForm : Form {
                 if (!write) { c.Rec.Verified = covered; Log(c, "Read-back checked " + covered.ToString("N0") + " bytes (" + Text_.Big(covered) + "): every one a zero"); }
             }
             c.Rec.EraseResult = "Passed"; c.Rec.EraseTime = (DateTime.Now - start).ToString(@"d\d\ hh\h\ mm\m"); Save(c.Rec);
-            Log(c, "Erase passed: " + passes + " write pass(es) over every addressable sector, then read back as zeros");
+            Log(c, "Erase passed: " + Erasure.Method(mode) + ", then read back as zeros");
             if (Smartctl() != null) try { ReadSmart(c); } catch (Exception ex) { Log(c, ex.Message); }
         }, true);
     }
@@ -726,7 +748,13 @@ partial class MainForm : Form {
             if (args.Contains("--demo-listing")) main.Shown += delegate { main.BeginInvoke((Action)delegate { var w = main.ListingWindow(nth(1).Rec); w.StartPosition = FormStartPosition.Manual; w.Location = new Point(0, 0); w.Show(); }); };
             if (args.Contains("--demo-health")) main.Shown += delegate { main.BeginInvoke((Action)delegate { var w = main.HealthWindow(nth(0)); w.StartPosition = FormStartPosition.Manual; w.Location = new Point(0, 0); w.Show(); }); };
             if (args.Contains("--demo-confirm") || args.Contains("--demo-welcome")) main.Shown += delegate { main.BeginInvoke((Action)delegate {
-                Btn ok; var w = args.Contains("--demo-welcome") ? main.WelcomeWindow() : main.ConfirmWindow(nth(0), out ok);
+                Btn ok; Segment how; Form w;
+                if (args.Contains("--demo-welcome")) w = main.WelcomeWindow();
+                else {
+                    var sheet = main.ConfirmWindow(nth(0), out ok, out how);
+                    foreach (var a in args) if (a.StartsWith("--method=")) { int n; if (int.TryParse(a.Substring(9), out n)) how.Index = Math.Max(0, Math.Min(2, n)); }
+                    w = sheet;
+                }
                 w.StartPosition = FormStartPosition.Manual; w.Location = new Point(0, 0); w.Show(); }); };
             Application.Run(main);
         }

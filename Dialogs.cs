@@ -10,7 +10,7 @@ using System.Windows.Forms;
 
 partial class MainForm {
     Sheet ConfirmWindow(DriveCard c, out Btn ok) { Segment ignored; return ConfirmWindow(c, out ok, out ignored); }
-    Sheet ConfirmWindow(DriveCard c, out Btn ok, out Segment how) {
+    public Sheet ConfirmWindow(DriveCard c, out Btn ok, out Segment how) {
         var d = c.Disk; string word = "ERASE " + (d.Serial.Length > 4 ? d.Serial.Substring(d.Serial.Length - 4) : d.Serial);
         var warn = new List<string>();
         if (d.Letters.Trim() != "") warn.Add("It has drive letters (" + d.Letters.Trim() + "), so it probably holds files.");
@@ -20,7 +20,7 @@ partial class MainForm {
         var hidden = HiddenArea(c);
         if (hidden != null) warn.Add("The drive reports a " + hidden + ". Sectors hidden from Windows will not be erased.");
         int w = warn.Count * 44;
-        var f = new Sheet("Confirm full erase", 520, 500 + w);
+        var f = new Sheet("Confirm full erase", 520, 652 + w);
         f.Heading("Erase this drive?", "Everything on it is destroyed. This cannot be undone.", Theme.Red, "erase");
         f.Controls.Add(new Plate(24, 94, 472, 80, Theme.Surface, (g, p) => {
             Theme.Box(g, new RectangleF(.5f, .5f, p.Width - 1.5f, p.Height - 1.5f), 12, Theme.Raised, Theme.Line);
@@ -38,17 +38,34 @@ partial class MainForm {
             y += 44;
         }
         f.Say(Theme.Spaced("ERASE METHOD"), 24, y + 2, 472, 18, Theme.Dim, 10.5f, true);
-        how = new Segment { Titles = new[] { "One pass of zeros", "Three passes" }, Notes = new[] { "NIST 800-88 Clear", "random, random, zeros" } };
+        var modes = Erasure.All;
+        how = new Segment {
+            Titles = new[] { Erasure.Short(modes[0]), Erasure.Short(modes[1]), Erasure.Short(modes[2]) },
+            Notes = new[] { Erasure.Under(modes[0]), Erasure.Under(modes[1]), Erasure.Under(modes[2]) }
+        };
         how.SetBounds(Theme.U(24), Theme.U(y + 24), Theme.U(472), Theme.U(56));
         f.Controls.Add(how);
-        var note = f.Say("", 24, y + 88, 472, 18, Theme.Dim, 11.5f);
-        var box = how;
-        EventHandler said = delegate {
-            note.Text = box.Index == 0 ? "The right method for a hard drive. Every sector is read back afterwards."
-                : "Three times slower and no safer. Only for a contract that asks for it.";
-        };
-        how.Picked += said; said(null, null);
-        y += 104;
+        // Says in full what the chosen method does, before anything is typed
+        var picked = how;
+        long size = d.Size;
+        f.Controls.Add(new Plate(24, y + 88, 472, 152, Theme.Surface, (g, p) => {
+            var mode = modes[Math.Max(0, Math.Min(2, picked.Index))];
+            bool risky = Erasure.Risky(mode);
+            var mood = risky ? Theme.Amber : Theme.Accent;
+            Theme.Box(g, new RectangleF(.5f, .5f, p.Width - 1.5f, p.Height - 1.5f), 12, Theme.Tint(mood, Theme.Surface, .09), Theme.Tint(mood, Theme.Line, .5));
+            Icons.Draw(g, risky ? "warn" : "shield", new RectangleF(Theme.U(16), Theme.U(15), Theme.U(17), Theme.U(17)), mood);
+            Theme.Text(g, Erasure.Title(mode), 11, true, mood, new Rectangle(Theme.U(42), Theme.U(14), p.Width - Theme.U(52), Theme.U(18)));
+            Theme.Text(g, Erasure.What(mode), 12, false, Theme.Fg,
+                new Rectangle(Theme.U(16), Theme.U(36), p.Width - Theme.U(30), Theme.U(36)), TextFormatFlags.WordBreak);
+            var points = Erasure.Points(mode, size);
+            for (int i = 0; i < points.Length; i++) {
+                int ly = Theme.U(78 + i * 16);
+                using (var dot = new SolidBrush(Theme.Dim)) g.FillEllipse(dot, Theme.U(19), ly + Theme.U(6), Theme.U(4), Theme.U(4));
+                Theme.Text(g, points[i], 11.5f, false, Theme.Dim, new Rectangle(Theme.U(30), ly, p.Width - Theme.U(44), Theme.U(16)));
+            }
+        }));
+        how.Picked += delegate { f.Invalidate(true); };
+        y += 256;
         var backup = new Check("I have backed up anything I need from this drive") { Left = Theme.U(24), Top = Theme.U(y + 6) };
         f.Controls.Add(backup);
         f.Say("Type  " + word + "  to confirm", 24, y + 44, 472, 20, Theme.Dim);
@@ -61,10 +78,11 @@ partial class MainForm {
         f.Footer(no, erase); f.CancelButton = no; ok = erase;
         return f;
     }
-    // 0 means the user backed out
-    int Choose(DriveCard c) {
+    // "" means the user backed out
+    string Choose(DriveCard c) {
         Btn ok; Segment how;
-        using (var f = ConfirmWindow(c, out ok, out how)) return f.ShowDialog(this) == DialogResult.OK ? (how.Index == 0 ? 1 : 3) : 0;
+        using (var f = ConfirmWindow(c, out ok, out how))
+            return f.ShowDialog(this) == DialogResult.OK ? Erasure.All[Math.Max(0, Math.Min(2, how.Index))] : "";
     }
 
     static Plate Listed(string title, Color dot, string[] lines, int top) {
@@ -102,7 +120,7 @@ partial class MainForm {
     }
 
     public Form ListingWindow(Record r) {
-        var f = new Sheet("eBay listing", 920, 840);
+        var f = new Sheet("eBay listing", 920, 852);
         f.Heading("eBay listing", "Built from this drive's readings. Edit anything before you copy it.", Theme.Accent, "tag");
         var count = f.Say(Theme.Spaced("TITLE") + "   (" + Text_.Title(r).Length + " of 80)", 26, 100, 400, 20, Theme.Dim, 11, true);
         var title = new Field(26, 122, 868, 42); title.Box.MaxLength = 80;
@@ -134,12 +152,19 @@ partial class MainForm {
         var price = new Field(26, 718, 160, 42); price.Box.Text = r.Price;
         f.Say(Theme.Spaced("COUNTRY OF MANUFACTURE"), 210, 696, 300, 20, Theme.Dim, 11, true);
         var country = new Field(210, 718, 240, 42); country.Box.Text = r.Country == "" ? Seen(r) : r.Country; country.Box.MaxLength = 40;
-        f.Controls.Add(price); f.Controls.Add(country);
+        f.Say(Theme.Spaced("QUANTITY"), 470, 696, 200, 20, Theme.Dim, 11, true);
+        var many = new Field(470, 718, 80, 42); many.Box.Text = Math.Max(1, r.Quantity).ToString(); many.Box.MaxLength = 2;
+        f.Controls.Add(price); f.Controls.Add(country); f.Controls.Add(many);
         var seen = Before(r);
-        if (seen != "") f.Say(seen, 470, 730, 420, 20, Theme.Dim, 11.5f);
+        var hint = f.Say(seen, 566, 730, 330, 20, Theme.Dim, 11.5f);
 
         Action build = delegate {
+            int n; r.Quantity = int.TryParse(many.Box.Text.Trim(), out n) && n >= 1 && n <= 20 ? n : 1;
             r.Country = country.Box.Text.Trim();
+            decimal each;
+            var money = price.Box.Text.Trim().TrimStart('£');
+            hint.Text = r.Quantity > 1 && decimal.TryParse(money, out each)
+                ? "All " + r.Quantity + " at that price: £" + (each * r.Quantity).ToString("0.00") : seen;
             rows = Text_.Specifics(r);
             desc.Box.Text = Text_.Description(r, extras.Box.Text).Replace("\r\n", "\n").Replace("\n", Environment.NewLine);
             f.Invalidate(true);
@@ -147,6 +172,8 @@ partial class MainForm {
         title.Box.TextChanged += delegate { count.Text = Theme.Spaced("TITLE") + "   (" + title.Box.Text.Length + " of 80)"; };
         extras.Box.TextChanged += delegate { build(); };
         country.Box.TextChanged += delegate { build(); };
+        many.Box.TextChanged += delegate { build(); };
+        price.Box.TextChanged += delegate { build(); };
         title.Box.Text = Text_.Title(r);
         extras.Box.Text = r.Extras == "" ? "Comes in an anti-static (ESD) bag. Drive only: no cables, screws or box." : r.Extras;
 
@@ -161,7 +188,9 @@ partial class MainForm {
             new Btn("Copy description", Kind.Secondary, delegate { copy(desc.Box.Text); }, "file"),
             new Btn("Copy title", Kind.Primary, delegate { copy(title.Box.Text); }, "check"));
         f.FormClosed += delegate {
+            int n;
             r.Price = price.Box.Text.Trim(); r.Country = country.Box.Text.Trim(); r.Extras = extras.Box.Text.Trim();
+            r.Quantity = int.TryParse(many.Box.Text.Trim(), out n) && n >= 1 && n <= 20 ? n : 1;
             if (!demo) try { Save(r); } catch { }
         };
         title.Box.Select(0, 0);

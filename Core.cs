@@ -47,8 +47,8 @@ public class Record {
     public string TestType = "", TestResult = "Not run", TestDate = "";
     public string EraseResult = "Not run", EraseDate = "", EraseTime = "";
     public bool? Healthy;
-    public string Hidden = "", CheckedDate = "", Link = "", Price = "", Country = "", Extras = "";
-    public int Passes;
+    public string Hidden = "", CheckedDate = "", Link = "", Price = "", Country = "", Extras = "", Mode = "";
+    public int Passes, Quantity = 1;
     public long Verified; // bytes confirmed to read back as zeros
     public long? HoursFirst, Hours, Cycles, Temp, Reallocated, Pending, Uncorrectable;
 
@@ -77,6 +77,7 @@ public static class Safety {
 
     public static int Of(Record r) {
         if (!r.Erased) return No;
+        if (r.Mode == Erasure.Purge) return Clean; // the firmware reached the parts overwriting cannot
         if (r.Hidden != "") return Risk;
         if (r.Reallocated == null && r.Healthy == null) return Unknown;
         if ((r.Reallocated ?? 0) > 0 || (r.Pending ?? 0) > 0) return Risk;
@@ -93,7 +94,9 @@ public static class Safety {
     public static string Why(Record r) {
         switch (Of(r)) {
             case Clean:
-                return "Every sector that has ever held data was overwritten with zeros and read back. The drive reports no retired sectors and no hidden area, so nothing was left behind.";
+                return r.Mode == Erasure.Purge
+                    ? "The drive sanitized itself from its own firmware, which reaches retired sectors and hidden areas that overwriting cannot, and the whole drive then read back as zeros. This is what NIST calls Purge."
+                    : "Every sector that has ever held data was overwritten with zeros and read back. The drive reports no retired sectors and no hidden area, so nothing was left behind.";
             case Risk:
                 if (r.Hidden != "") return "The drive reports a " + r.Hidden + ", an area hidden from Windows that overwriting cannot reach. If this drive held anything sensitive, destroy it instead of passing it on.";
                 return "This drive has retired " + Text_.V((r.Reallocated ?? 0) + (r.Pending ?? 0)) + " sector(s) as bad. Overwriting cannot reach a retired sector, so old data may still sit there. If this drive held anything sensitive, destroy it instead of passing it on.";
@@ -103,6 +106,47 @@ public static class Safety {
                 return "Until the drive has been erased and read back, assume everything that was on it is still there.";
         }
     }
+}
+
+// The three ways to erase a drive, and what each one honestly is
+public static class Erasure {
+    public const string Clear = "clear", Clear3 = "clear3", Purge = "purge";
+    public static readonly string[] All = { Clear, Clear3, Purge };
+
+    public static string Short(string mode) { return mode == Clear ? "One pass of zeros" : mode == Clear3 ? "Three passes" : "Drive sanitize"; }
+    public static string Under(string mode) { return mode == Clear ? "the usual choice" : mode == Clear3 ? "only if asked for" : "the drive does it"; }
+    public static string Title(string mode) {
+        return mode == Clear ? "ONE PASS OF ZEROS  ·  NIST 800-88 CLEAR"
+            : mode == Clear3 ? "THREE PASSES  ·  RANDOM, RANDOM, ZEROS" : "DRIVE SANITIZE  ·  NIST 800-88 PURGE";
+    }
+    public static string What(string mode) {
+        return mode == Clear ? "Writes zeros over every sector Windows can reach, then reads the whole drive back to prove every byte is zero."
+            : mode == Clear3 ? "Writes random data twice and then zeros, then reads the whole drive back to prove every byte is zero."
+            : "Hands the job to the drive's own firmware, which can reach sectors Windows cannot, then reads the whole drive back.";
+    }
+    // Rough, from about 180 MB/s over SATA. The drive's own sanitize runs nearer an hour per terabyte.
+    public static string Long_(string mode, long size) {
+        if (size <= 0) return "";
+        double write = size / 180e6 / 3600, inside = size / 277e6 / 3600;
+        double hours = mode == Clear ? write * 2 : mode == Clear3 ? write * 4 : inside + write;
+        return "About " + (hours < 1.5 ? "an hour" : (int)Math.Round(hours) + " hours") + " for this " + (int)Math.Round(size / 1e12) + " TB drive";
+    }
+    public static string[] Points(string mode, long size) {
+        var when = Long_(mode, size);
+        if (mode == Clear) return new[] { when, "Cannot reach a sector the drive has retired as bad", "The right choice for a healthy hard drive" };
+        if (mode == Clear3) return new[] { when, "No safer than one pass. Only for a contract that demands three", "Cannot reach a sector the drive has retired as bad" };
+        return new[] { when, "Reaches retired sectors and hidden areas, which overwriting cannot",
+            "Cannot be stopped once it starts, and needs a direct SATA connection",
+            "Never yet tested on real hardware. Try it on a spare drive first" };
+    }
+    public static bool Risky(string mode) { return mode == Purge; }
+    // What goes on the certificate
+    public static string Method(string mode) { return mode == Clear3 ? "Three-pass overwrite" : mode == Purge ? "NIST SP 800-88 Purge (ATA Sanitize)" : "NIST SP 800-88 Clear"; }
+    public static string Technique(string mode) {
+        return mode == Clear3 ? "Random, random, then zeros, every addressable sector"
+            : mode == Purge ? "ATA SANITIZE OVERWRITE run by the drive's own firmware" : "Single pass of zeros, every addressable sector";
+    }
+    public static string Passes(string mode) { return mode == Clear3 ? "3" : mode == Purge ? "1, inside the drive" : "1"; }
 }
 
 public static class Text_ {
@@ -166,8 +210,12 @@ public static class Text_ {
         return "";
     }
     public static string Postage(Record r) {
-        var one = r.FormFactor.StartsWith("2.5") ? "Large letter, under 750 g" : "Small parcel, under 1 kg";
-        return one + "  ·  buyer pays" + (r.FormFactor.StartsWith("2.5") ? "" : "  ·  two in one box: up to 2 kg");
+        bool small = r.FormFactor.StartsWith("2.5");
+        int n = Math.Max(1, r.Quantity);
+        var one = small ? "Large letter, under 750 g" : "Small parcel, under 1 kg";
+        if (n == 1) return one + "  ·  buyer pays" + (small ? "" : "  ·  two in one box: up to 2 kg");
+        double kilos = (small ? .12 : .75) * n + .25;
+        return one + " each  ·  buyer pays  ·  all " + n + " in one box: about " + kilos.ToString("0.#") + " kg";
     }
     // Everything eBay asks for in Item specifics, in its own words
     public static List<string[]> Specifics(Record r) {
@@ -186,6 +234,7 @@ public static class Text_ {
             new[] { "Condition", "Used" },
             new[] { "Unit Type", "Unit" },
             new[] { "Number of Units", "1" },
+            new[] { "Quantity available", Math.Max(1, r.Quantity).ToString() },
             new[] { "Manufacturer Warranty", "None" },
             new[] { "Country of Manufacture", r.Country },
             new[] { "EAN", "Does not apply" } };
@@ -240,6 +289,11 @@ public static class Text_ {
         b.AppendLine("- Reallocated sectors: " + V(r.Reallocated));
         b.AppendLine("- Pending sectors: " + V(r.Pending));
         b.AppendLine("- Reported uncorrectable errors: " + V(r.Uncorrectable));
+        if (r.Quantity > 1) {
+            b.AppendLine();
+            b.AppendLine(r.Quantity + " available. You are buying ONE drive; the price is per drive.");
+            b.AppendLine("All " + r.Quantity + " were tested and erased the same way, and have similar hours.");
+        }
         if (extras.Trim() != "") { b.AppendLine(); b.AppendLine(extras.Trim()); }
         return b.ToString();
     }

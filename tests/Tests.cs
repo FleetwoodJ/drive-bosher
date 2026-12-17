@@ -29,6 +29,30 @@ static class Tests {
 
         Check(Text_.TempLevel(null) == 0 && Text_.TempLevel(49) == 0 && Text_.TempLevel(50) == 1 && Text_.TempLevel(60) == 2, "temperature warning levels");
 
+        Console.WriteLine("ATA sanitize command, built without a drive");
+        byte[] cur, prev;
+        Ata.TaskFiles(Ata.OverwriteExt, Ata.OverwriteCount(1), Ata.OverwriteLba(0), Ata.SanitizeCommand, out cur, out prev);
+        Check(cur[6] == 0xB4, "the command byte is SANITIZE DEVICE");
+        Check(cur[0] == 0x14 && prev[0] == 0x00, "the feature is OVERWRITE EXT");
+        Check(cur[1] == 0x11, "one pass, finishing on the pattern itself");
+        Check(cur[5] == 0x40, "LBA mode is set");
+        Check(prev[3] == 0x57 && prev[4] == 0x4F, "the drive's required key sits in LBA 47:32");
+        Ata.TaskFiles(Ata.StatusExt, 0, 0, Ata.SanitizeCommand, out cur, out prev);
+        Check(cur[0] == 0 && cur[1] == 0 && cur[6] == 0xB4, "the status command asks for nothing and changes nothing");
+        Check(Ata.OverwriteCount(3) == 0x13 && Ata.OverwriteLba(0xDEADBEEF) == 0x4F57DEADBEEFUL, "pass count and pattern are packed where the drive looks for them");
+
+        Console.WriteLine("What each method is");
+        foreach (var m in Erasure.All) {
+            Check(Erasure.What(m).Length > 40 && Erasure.Points(m, 12000000000000L).Length >= 3, m + ": explained before it is chosen");
+            Check(Erasure.Method(m) != "" && Erasure.Technique(m) != "", m + ": named on the certificate");
+        }
+        Check(Erasure.Long_(Erasure.Clear3, 12000000000000L).Contains("hours") && Erasure.Risky(Erasure.Purge) && !Erasure.Risky(Erasure.Clear),
+            "the slow one says so and the risky one is flagged");
+        var purged = new Record { EraseResult = "Passed", TestResult = "Passed", Healthy = true, Mode = Erasure.Purge, Reallocated = 9, Hidden = "HPA" };
+        Check(Safety.Of(purged) == Safety.Clean, "a sanitized drive is clean even with retired sectors");
+        var wiped = new Record { EraseResult = "Passed", TestResult = "Passed", Healthy = true, Mode = Erasure.Clear, Reallocated = 9 };
+        Check(Safety.Of(wiped) == Safety.Risk, "an overwritten drive with retired sectors is not");
+
         Console.WriteLine("Restart blocking and theme");
         Motion.Still = true; var form = new MainForm(true); var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
         typeof(MainForm).GetField("running", flags).SetValue(form, 1);
