@@ -557,11 +557,11 @@ partial class MainForm : Form {
     }
     [StructLayout(LayoutKind.Sequential)] struct TrustData {
         public uint Size; public IntPtr PolicyCallbackData, SipClientData;
-        public uint UiChoice, RevocationChecks, UnionChoice;
+        public uint UIChoice, RevocationChecks, UnionChoice;
         public IntPtr Union;
         public uint StateAction; public IntPtr StateData;
         [MarshalAs(UnmanagedType.LPWStr)] public string Url;
-        public uint ProvFlags, UiContext;
+        public uint ProvFlags, UIContext;
     }
     [DllImport("wintrust.dll", CharSet = CharSet.Unicode)] static extern int WinVerifyTrust(IntPtr window, ref Guid action, ref TrustData data);
     // Asks Windows whether the file's Authenticode signature is valid for its current contents and chains to a
@@ -575,7 +575,7 @@ partial class MainForm : Form {
             Marshal.StructureToPtr(file, pFile, false);
             var data = new TrustData {
                 Size = (uint)Marshal.SizeOf(typeof(TrustData)),
-                UiChoice = 2,        // WTD_UI_NONE: never put a dialog in front of the user
+                UIChoice = 2,        // WTD_UI_NONE: never put a dialog in front of the user
                 RevocationChecks = 0,// WTD_REVOKE_NONE: the chain is still checked, nothing is fetched
                 UnionChoice = 1,     // WTD_CHOICE_FILE
                 Union = pFile,
