@@ -42,7 +42,7 @@ public static class SelfCheck {
         });
         Add(list, "Package manager", delegate { return new[] { wingetOk ? "winget found and signed by Microsoft" : "Not usable: install smartmontools by hand", wingetOk ? "0" : "1" }; });
         Add(list, "Saved results", delegate {
-            var probe = Path.Combine(root, "write-test.tmp");
+            var probe = Path.Combine(root, "write-test-" + Guid.NewGuid().ToString("N") + ".tmp");
             File.WriteAllText(probe, "ok"); File.Delete(probe);
             return new[] { root, "0" };
         });

@@ -23,8 +23,19 @@ read-back code exercised against a disk image. **Never yet run on Windows.**
 - Quick and full SMART self-tests, and a health view with every attribute
 
 ### Day to day
+- Version shown in the window title and at the foot of the drive list
+- Drive list: an empty state when nothing is plugged in, a running tally of drives
+  erased and total capacity, and an amber dot on any archive day holding a drive
+  that did not finish clean
 - Drive list split into Active and Archive, the archive in folders by erase date
 - eBay listing builder: title, description, full item specifics, postage and quantity
 - Light and dark themes, four accent colours, settings, tooltips and a help sheet
 - Check this PC: a one-click report of everything the app depends on
 - Crash log written to Documents\DriveBosher\crash.log
+
+### Security
+- winget is run only when Windows itself validates its Authenticode signature against
+  the file's current contents (WinVerifyTrust) and the publisher is Microsoft
+- No user-controlled text ever reaches a command line; diskpart is driven on standard input
+- Serial numbers are masked on screen, in logs and in file names, and shown in full
+  only on the certificate, where the drive must be identifiable

@@ -509,20 +509,62 @@ partial class MainForm : Form {
     }
     public static string Winget_ { get { return Winget; } }
     static string SystemExe(string name) { return Path.Combine(Environment.SystemDirectory, name); }
-    // True only if the file carries a trusted signature from the named publisher
+    // True only if Windows itself validates the file's Authenticode signature AND that signature is the named publisher's.
+    // Reading the certificate alone is not enough: a tampered file can still carry a genuine certificate that no longer
+    // matches its contents, so WinVerifyTrust is asked to check the signature against the bytes on disk.
     public static bool Signed(string path, string publisher) {
         try {
             if (!File.Exists(path)) return false;
+            if (!Trusted(path)) return false;
             var cert = new X509Certificate2(X509Certificate.CreateFromSignedFile(path));
-            return cert.Subject.IndexOf("O=" + publisher, StringComparison.OrdinalIgnoreCase) >= 0 && cert.Verify();
+            return cert.Subject.IndexOf("O=" + publisher, StringComparison.OrdinalIgnoreCase) >= 0;
         } catch (Exception) { return false; }
+    }
+    // WINTRUST_FILE_INFO and WINTRUST_DATA, field for field in the order Windows declares them, so the
+    // marshaller lays them out and aligns them itself rather than us computing offsets by hand.
+    [StructLayout(LayoutKind.Sequential)] struct TrustFile {
+        public uint Size; public IntPtr Window;
+        [MarshalAs(UnmanagedType.LPWStr)] public string Path;
+        public IntPtr KnownSubject;
+    }
+    [StructLayout(LayoutKind.Sequential)] struct TrustData {
+        public uint Size; public IntPtr PolicyCallbackData, SipClientData;
+        public uint UiChoice, RevocationChecks, UnionChoice;
+        public IntPtr Union;
+        public uint StateAction; public IntPtr StateData;
+        [MarshalAs(UnmanagedType.LPWStr)] public string Url;
+        public uint ProvFlags, UiContext;
+    }
+    [DllImport("wintrust.dll", CharSet = CharSet.Unicode)] static extern int WinVerifyTrust(IntPtr window, ref Guid action, ref TrustData data);
+    // Asks Windows whether the file's Authenticode signature is valid for its current contents and chains to a
+    // trusted root. Nothing is fetched from the network, and no dialog is ever shown. Any failure answers no,
+    // which only means the Install button offers the manual download instead.
+    static bool Trusted(string path) {
+        var action = new Guid("00AAC56B-CD44-11D0-8CC2-00C04FC295EE"); // WINTRUST_ACTION_GENERIC_VERIFY_V2
+        var file = new TrustFile { Size = (uint)Marshal.SizeOf(typeof(TrustFile)), Path = path };
+        IntPtr pFile = Marshal.AllocHGlobal((int)file.Size);
+        try {
+            Marshal.StructureToPtr(file, pFile, false);
+            var data = new TrustData {
+                Size = (uint)Marshal.SizeOf(typeof(TrustData)),
+                UiChoice = 2,        // WTD_UI_NONE: never put a dialog in front of the user
+                RevocationChecks = 0,// WTD_REVOKE_NONE: the chain is still checked, nothing is fetched
+                UnionChoice = 1,     // WTD_CHOICE_FILE
+                Union = pFile,
+                StateAction = 0,     // WTD_STATEACTION_IGNORE: one shot, Windows cleans up after itself
+                ProvFlags = 0x00001000 | 0x00000010 // cache-only URL retrieval, and the stricter Safer policy
+            };
+            return WinVerifyTrust(new IntPtr(-1), ref action, ref data) == 0;
+        } catch (Exception) { return false; }
+        finally { Marshal.DestroyStructure(pFile, typeof(TrustFile)); Marshal.FreeHGlobal(pFile); }
     }
     // Commands go in on standard input, so there is no script file for another program to alter
     static string DiskPart(params string[] commands) {
-        var p = Process.Start(new ProcessStartInfo(SystemExe("diskpart.exe")) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true });
-        foreach (var line in commands) p.StandardInput.WriteLine(line);
-        p.StandardInput.Close();
-        var output = p.StandardOutput.ReadToEnd(); p.WaitForExit(); return output;
+        using (var p = Process.Start(new ProcessStartInfo(SystemExe("diskpart.exe")) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true })) {
+            foreach (var line in commands) p.StandardInput.WriteLine(line);
+            p.StandardInput.Close();
+            var output = p.StandardOutput.ReadToEnd(); p.WaitForExit(); return output;
+        }
     }
     static int Run(string exe, string args, out string output, int timeout = Timeout.Infinite) {
         using (var p = Process.Start(new ProcessStartInfo(exe, args) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true })) {
