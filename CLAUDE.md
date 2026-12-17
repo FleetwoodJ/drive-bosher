@@ -103,7 +103,8 @@ Everything left needs a Windows machine:
 
 `https://github.com/FleetwoodJ/drive-bosher` (private). Each release is tagged `vX.Y`, matches
 `Text_.Version` in `Core.cs` and the top entry of `CHANGELOG.md`, and has `DriveBosher.zip`
-attached, built from the tagged commit with `sh build.sh`. The latest is `v1.2`.
+attached, built from the tagged commit with `sh build.sh`. The latest is `v1.3`. Pushing a `vX.Y` tag runs `.github/workflows/release.yml`,
+which tests, builds and publishes the release with that version's changelog section as notes.
 
 Pushing a `vX.Y` tag runs `.github/workflows/release.yml`: it checks the tag, `Text_.Version`
 and the top changelog entry agree (and that no *Unreleased* section is left above it), runs the
