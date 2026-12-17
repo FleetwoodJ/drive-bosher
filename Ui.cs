@@ -24,8 +24,6 @@ static class Theme {
     public static int Tone; // which of Accents.All is in use
     public static Color Accent { get { return C(Accents.All[Tone, 0], Accents.All[Tone, 1]); } }
     public static Color Accent2 { get { return C(Accents.All[Tone, 2], Accents.All[Tone, 3]); } }
-    // A job in progress is never the accent, so it can never be mistaken for a finished one
-    public static Color Working { get { return C(0x5B8CFF, 0x2B5BDB); } }
     public static Color Green { get { return C(0x34D399, 0x0C7A52); } }
     public static Color Amber { get { return C(0xFBBF4C, 0x925A08); } }
     public static Color Red { get { return C(0xFB7185, 0xBE2639); } }
@@ -197,22 +195,15 @@ static class Icons {
 }
 
 static class Accents {
-    public static readonly string[] Names = { "Violet", "Indigo", "Magenta", "Blue", "Teal", "Amber", "Rose" };
+    // Green, amber and red already mean passed, warning and failed, so no tone here goes near them
+    public static readonly string[] Names = { "Violet", "Indigo", "Blue", "Sky", "Magenta" };
     // dark fill, light fill, dark highlight, light highlight: each tone needs both themes to stay readable
     public static readonly int[,] All = {
         { 0xA472FF, 0x6D28D9, 0xC4A2FF, 0xA472FF },
         { 0x7C7CFF, 0x4338CA, 0xA8A4FF, 0x7C7CFF },
-        { 0xE27BE0, 0x9D2693, 0xF0AEEF, 0xE27BE0 },
         { 0x5B8CFF, 0x2B5BDB, 0x8FB4FF, 0x5B8CFF },
-        { 0x2FD2C2, 0x0F766E, 0x7BE6DB, 0x2FD2C2 },
-        { 0xFBBF4C, 0x92600A, 0xFFD88A, 0xFBBF4C },
-        { 0xFB7A97, 0xBE2A54, 0xFFAFC2, 0xFB7A97 } };
-    // The app already says things with colour. These tones say them too, so the picker warns.
-    public static readonly string[] Clash = { "", "", "",
-        "Blue also marks a job in progress",
-        "Close to the green that marks a passed drive",
-        "Amber also marks warnings and a hot drive",
-        "Close to the red that marks a failure" };
+        { 0x38BDF8, 0x0369A1, 0x8AD8FB, 0x38BDF8 },
+        { 0xE27BE0, 0x9D2693, 0xF0AEEF, 0xE27BE0 } };
 }
 
 // A row of colours to pick the accent from

@@ -223,7 +223,7 @@ partial class MainForm {
 
 partial class MainForm {
     public void SettingsWindow() {
-        var f = new Sheet("Settings", 520, 668);
+        var f = new Sheet("Settings", 520, 636);
         f.Heading("Settings", "These are remembered between sessions.", Theme.Accent, "gear");
         var sound = new Check("Play a sound when a job finishes") { Left = Theme.U(24), Top = Theme.U(104), Checked = prefs.Sound };
         var flash = new Check("Flash the taskbar button when a job finishes") { Left = Theme.U(24), Top = Theme.U(140), Checked = prefs.Flash };
@@ -243,20 +243,14 @@ partial class MainForm {
         tone.SetBounds(Theme.U(22), Theme.U(336), Theme.U(44) * Accents.Names.Length, Theme.U(44));
         f.Controls.Add(tone);
         var toneName = f.Say(Accents.Names[prefs.Tone], 24 + 44 * Accents.Names.Length + 10, 338, 150, 20, Theme.Fg, 12.5f, true);
-        var toneNote = f.Say(Accents.Clash[prefs.Tone], 24, 384, 460, 20, Theme.Amber, 11.5f);
-        tone.Picked += delegate {
-            Theme.Tone = tone.Index;
-            toneName.Text = Accents.Names[tone.Index];
-            toneNote.Text = Accents.Clash[tone.Index];
-            Restyle(); f.Invalidate(true);
-        };
-        f.Say(Theme.Spaced("FOR THE CERTIFICATE"), 24, 412, 440, 20, Theme.Dim, 10.5f, true);
-        f.Say(Theme.Spaced("YOUR NAME"), 24, 442, 240, 20, Theme.Dim, 11, true);
-        var who = new Field(24, 464, 472, 40); who.Box.Text = prefs.Who; who.Box.MaxLength = 60;
-        f.Say(Theme.Spaced("ORGANISATION"), 24, 514, 240, 20, Theme.Dim, 11, true);
-        var org = new Field(24, 536, 472, 40); org.Box.Text = prefs.Org; org.Box.MaxLength = 60;
+        tone.Picked += delegate { Theme.Tone = tone.Index; toneName.Text = Accents.Names[tone.Index]; Restyle(); f.Invalidate(true); };
+        f.Say(Theme.Spaced("FOR THE CERTIFICATE"), 24, 396, 440, 20, Theme.Dim, 10.5f, true);
+        f.Say(Theme.Spaced("YOUR NAME"), 24, 426, 240, 20, Theme.Dim, 11, true);
+        var who = new Field(24, 448, 472, 40); who.Box.Text = prefs.Who; who.Box.MaxLength = 60;
+        f.Say(Theme.Spaced("ORGANISATION"), 24, 498, 240, 20, Theme.Dim, 11, true);
+        var org = new Field(24, 520, 472, 40); org.Box.Text = prefs.Org; org.Box.MaxLength = 60;
         f.Controls.Add(who); f.Controls.Add(org);
-        f.Say("Printed on the certificate, with a line to sign.", 24, 586, 450, 22, Theme.Dim, 12);
+        f.Say("Printed on the certificate, with a line to sign.", 24, 570, 450, 22, Theme.Dim, 12);
         if (demo) { f.StartPosition = FormStartPosition.Manual; f.Location = new Point(0, 0); }
         var save = new Btn("Save", Kind.Primary) { DialogResult = DialogResult.OK };
         var cancel = new Btn("Cancel") { DialogResult = DialogResult.Cancel };

@@ -54,8 +54,8 @@ static class Tests {
         Check(Safety.Of(wiped) == Safety.Risk, "an overwritten drive with retired sectors is not");
 
         Console.WriteLine("Accent colours");
-        Check(Accents.Names.Length == Accents.All.GetLength(0) && Accents.Names.Length == Accents.Clash.Length, "every tone has a name, two themes and a note");
-        Check(Accents.Names[0] == "Violet" && Accents.Clash[0] == "", "the default tone clashes with nothing");
+        Check(Accents.Names.Length == Accents.All.GetLength(0), "every tone has a name and a colour");
+        Check(Accents.Names[0] == "Violet", "violet is the default");
         for (int i = 0; i < Accents.Names.Length; i++)
             Check(Accents.All[i, 0] != Accents.All[i, 1], Accents.Names[i] + ": a different shade for light mode");
 
