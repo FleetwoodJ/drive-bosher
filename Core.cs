@@ -112,7 +112,7 @@ public static class Safety {
                     ? "The drive sanitised itself from its own firmware, which reaches retired sectors and hidden areas that overwriting cannot, and the whole drive then read back as zeros. This is what NIST calls Purge."
                     : r.HiddenChecked
                     ? "Every sector that has ever held data was overwritten with zeros and read back. The drive reports no retired sectors and no hidden area, so nothing was left behind."
-                    : "Every sector Windows can reach was overwritten with zeros and read back, and the drive reports no retired sectors. It could not be asked about hidden areas, which is usual over USB. Connect it straight to SATA and run Check it is empty to rule them out.";
+                    : "Every sector Windows can reach was overwritten with zeros and read back, and the drive reports no retired sectors. It could not be asked about hidden areas, which happens with some USB adapters. Connect it straight to SATA and run Check it is empty to rule them out.";
             case Risk:
                 if (Solid(r)) return "This is a solid state drive. It keeps spare copies of old data in flash that overwriting never reaches. If this drive held anything sensitive, destroy it, or use Drive sanitise or the maker's own secure erase.";
                 if (r.Hidden != "") return "The drive reports a " + r.Hidden + ", an area hidden from Windows that overwriting cannot reach. If this drive held anything sensitive, destroy it instead of passing it on.";
@@ -154,7 +154,7 @@ public static class Erasure {
         if (mode == Clear) return new[] { when, "Cannot reach a sector the drive has retired as bad", "The right choice for a healthy hard drive" };
         if (mode == Clear3) return new[] { when, "No safer than one pass. Only for a contract that demands three", "Cannot reach a sector the drive has retired as bad" };
         return new[] { when, "Reaches retired sectors and hidden areas, which overwriting cannot",
-            "Cannot be stopped once it starts, and needs a direct SATA connection",
+            "Cannot be stopped once started. Needs SATA, or a USB adapter that allows it",
             "Never yet tested on real hardware. Try it on a spare drive first" };
     }
     public static bool Risky(string mode) { return mode == Purge; }

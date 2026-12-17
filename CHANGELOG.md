@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+- Drive sanitise and the hidden-area check can now work through a USB adapter. When Windows
+  will not send ATA commands to a drive, which is always the case over USB, the app sends them
+  again the way smartctl reads SMART over USB (SCSI/ATA Translation), for the adapter's chip to
+  pass on. Whether that works depends on the chip. If the adapter blocks a command, or garbles
+  the reply, the app behaves as before: hidden areas are *Not checked* and Drive sanitise stops
+  before anything is written. A garbled reply is never read as a pass. Not yet tried on real
+  hardware
+- The hidden-area check now also refuses answers that do not add up: a drive's identity data
+  with a bad checksum, a size that does not match what Windows sees, or a native size smaller
+  than the size it reports. Any of these mark hidden areas *Not checked*
+
 ## 1.3 — 17 December 2026
 
 A licence and no-warranty notice, a safer verdict for drives unplugged since their erase, and
