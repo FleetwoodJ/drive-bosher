@@ -34,6 +34,8 @@ static class WindowsDisk {
             if (look.How == 2) Check(false, look.What + " is reported as a problem");
         }
         Check(true, "the self-check runs to the end on real Windows");
+        var win = SelfCheck.Run(root, null).Find(l => l.What == "Windows");
+        Check(win != null && win.How == 0 && win.Found.Contains(", version 10.0, build "), "Check this PC gives the real Windows version, not 6.2");
 
         Console.WriteLine("Drive list");
         var query = typeof(MainForm).GetMethod("Query", BindingFlags.Static | BindingFlags.NonPublic);

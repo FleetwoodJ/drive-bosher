@@ -4,9 +4,10 @@ A Windows desktop app that fully erases hard drives, runs SMART tests, and issue
 certificate of erasure. Written for Joseph, who refurbishes and resells drives and needs
 to be able to say honestly that nothing on a drive can be recovered.
 
-**Status: never yet run on Windows.** It compiles clean, 111 automated tests pass, and the
-erase and read-back code has been exercised against a disk image through a C shim. No part
-of it has executed against real hardware. The first Windows run is the next milestone.
+**Status: never yet run on Joseph's hardware.** It compiles clean, 115 automated tests pass,
+and on every push GitHub's Windows machine erases and reads back a virtual disk with the
+app's own code and opens the app (see CI below). No part of it has run against a real drive.
+The first run on his own PC is the next milestone.
 
 ## Build and test
 
@@ -15,7 +16,7 @@ on stock Windows with nothing to install.
 
 ```sh
 sh build.sh        # produces DriveBosher.exe
-sh tests/run.sh    # 111 tests, must all pass before a commit
+sh tests/run.sh    # 115 tests, must all pass before a commit
 ```
 
 Needs `mono` (`brew install mono` on macOS). There is no .NET SDK dependency and no
