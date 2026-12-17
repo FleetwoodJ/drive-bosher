@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1 — 17 December 2026
 
 Fixes found reading the code before the first Windows run. 77 automated tests pass.
 

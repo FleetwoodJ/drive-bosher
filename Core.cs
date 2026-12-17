@@ -173,7 +173,7 @@ public static class Text_ {
     public static int Warm = 50, Hot = 60;
     public static int TempLevel(long? c) { return c >= Hot ? 2 : c >= Warm ? 1 : 0; }
 
-    public const string Version = "1.0";
+    public const string Version = "1.1";
     public const string Tool = "Drive Bosher " + Version;
     public static string Maker(string model) {
         var m = model.ToUpper();

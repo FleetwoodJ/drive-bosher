@@ -15,9 +15,9 @@ wrong, keep the evidence listed under it, and fix that before going on.
 
 ## BEFORE YOU START
 
-- **Build from `main` once the pre-Windows fixes are merged**, with `sh build.sh`. Those
-  fixes (sanitize, verdicts, serial masking) are not in the zip on the v1.0 release. The window
-  title should read **Drive Bosher 1.0**.
+- **Use v1.1 or later.** Download `DriveBosher.zip` from the v1.1 release, or run
+  `sh build.sh`. v1.0 does not have the fixes to sanitize, the verdicts and serial masking.
+  The window title should read **Drive Bosher 1.1**.
 - **Put the exe somewhere only administrators can write to**, such as
   `C:\Program Files\DriveBosher\`. It runs elevated and is unsigned.
 - **Have two spare hard drives** (not SSDs): a small one you do not mind erasing (250–500 GB
@@ -95,7 +95,7 @@ Close the app, then run from a command prompt in the exe's folder:
 DriveBosher.exe --demo
 ```
 
-The title should read **Drive Bosher 1.0 (demo data)**. Demo mode does not ask for admin.
+The title should read **Drive Bosher 1.1 (demo data)**. Demo mode does not ask for admin.
 
 Go through each of these and compare it with the renders you have already approved:
 
@@ -228,8 +228,7 @@ If Windows pops up **"You need to format the disk"** or Disk Management offers t
 ## 5. ATA SANITIZE, OVER DIRECT SATA
 
 This is the first time the sanitize code will talk to a real drive. The way it reads the
-drive's progress was fixed after v1.0 to match the ATA standard, so use a build that
-includes those fixes. It still has only been checked on paper.
+drive's progress was fixed in v1.1 to match the ATA standard, so do not use v1.0 for this. It still has only been checked on paper.
 
 **Set up:**
 
