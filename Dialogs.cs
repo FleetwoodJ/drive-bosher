@@ -306,7 +306,8 @@ partial class MainForm {
         var frame = new Plate(26, 104, 568, 20 * 23, Theme.Surface, (g, p) => Theme.Card(g, new Rectangle(0, 0, p.Width - 1, p.Height - 1), 14));
         f.Controls.Add(list); f.Controls.Add(frame); list.BringToFront();
         var ok = new Btn("Close", Kind.Primary) { DialogResult = DialogResult.OK };
-        f.Footer(ok); f.AcceptButton = ok; f.CancelButton = ok;
+        var check = new Btn("Check this PC", Kind.Secondary, delegate { using (var c = CheckWindow()) c.ShowDialog(this); }, "shield");
+        f.Footer(check, ok); f.AcceptButton = ok; f.CancelButton = ok;
         return f;
     }
     // Breaks a paragraph into lines that fit the width
@@ -319,5 +320,33 @@ partial class MainForm {
         }
         if (line != "") outp.Add(line);
         return outp;
+    }
+}
+
+partial class MainForm {
+    // Everything the app depends on, checked in one go
+    public Sheet CheckWindow() {
+        var looks = demo
+            ? new List<Look> { new Look("Windows", "Demo mode: nothing was really checked", 1) }
+            : SelfCheck.Run(root, Smartctl(), Signed(Winget, "Microsoft Corporation"));
+        var f = new Sheet("Check this PC", 620, 160 + looks.Count * 46 + 70);
+        f.Heading("Check this PC", "What the app needs, and whether this PC has it.", Theme.Accent, "shield");
+        for (int i = 0; i < looks.Count; i++) {
+            var look = looks[i];
+            f.Controls.Add(new Plate(24, 104 + i * 46, 572, 40, Theme.Surface, (g, p) => {
+                var mood = look.How == 0 ? Theme.Green : look.How == 1 ? Theme.Amber : Theme.Red;
+                Theme.Box(g, new RectangleF(.5f, .5f, p.Width - 1.5f, p.Height - 1.5f), 10, Theme.Tint(mood, Theme.Surface, .07), Theme.Line);
+                Icons.Draw(g, look.How == 0 ? "check" : look.How == 1 ? "warn" : "cross", new RectangleF(Theme.U(12), Theme.U(11), Theme.U(17), Theme.U(17)), mood, 2.2f);
+                Theme.Text(g, look.What.ToUpper(), 11, true, Theme.Dim, new Rectangle(Theme.U(40), 0, Theme.U(150), p.Height), TextFormatFlags.VerticalCenter);
+                Theme.Text(g, look.Found, 12.5f, false, Theme.Fg, new Rectangle(Theme.U(196), 0, p.Width - Theme.U(208), p.Height), TextFormatFlags.VerticalCenter);
+            }));
+        }
+        var copy = new Btn("Copy report", Kind.Secondary, delegate {
+            try { Clipboard.SetText(SelfCheck.AsText(looks)); Msg.Info(f, "Copied. Paste it wherever you need it."); }
+            catch (Exception ex) { Msg.Info(f, "Could not copy: " + ex.Message); }
+        }, "file");
+        var ok = new Btn("Close", Kind.Primary) { DialogResult = DialogResult.OK };
+        f.Footer(copy, ok); f.AcceptButton = ok; f.CancelButton = ok;
+        return f;
     }
 }

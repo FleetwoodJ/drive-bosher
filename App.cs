@@ -485,9 +485,10 @@ partial class MainForm : Form {
         var path = Path.Combine(Environment.GetEnvironmentVariable("ProgramW6432") ?? Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), @"smartmontools\bin\smartctl.exe");
         return File.Exists(path) ? path : null;
     }
+    public static string Winget_ { get { return Winget; } }
     static string SystemExe(string name) { return Path.Combine(Environment.SystemDirectory, name); }
     // True only if the file carries a trusted signature from the named publisher
-    static bool Signed(string path, string publisher) {
+    public static bool Signed(string path, string publisher) {
         try {
             if (!File.Exists(path)) return false;
             var cert = new X509Certificate2(X509Certificate.CreateFromSignedFile(path));
@@ -718,9 +719,25 @@ partial class MainForm : Form {
         c.Idle(); if (c.Rec.Tested) ListingWindow(c.Rec).ShowDialog(this);
     }
 
+    // Writes the whole story down, then says so plainly, rather than disappearing
+    static void Died(string path, Exception ex) {
+        string note = "Drive Bosher stopped unexpectedly.";
+        try {
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            File.AppendAllText(path, "=== " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "  " + Text_.Tool
+                + "  " + Environment.OSVersion.VersionString + "  CLR " + Environment.Version + Environment.NewLine
+                + (ex == null ? "No detail was given." : ex.ToString()) + Environment.NewLine + Environment.NewLine);
+            note += "\n\nWhat happened was written to:\n" + path + "\n\n" + (ex == null ? "" : ex.Message);
+        } catch (Exception) { note += ex == null ? "" : "\n\n" + ex.Message; }
+        try { Msg.Info(null, note, "Something went wrong"); } catch (Exception) { }
+    }
+
     [STAThread]
     static void Main(string[] args) {
         Application.EnableVisualStyles();
+        var crashLog = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "DriveBosher", "crash.log");
+        Application.ThreadException += delegate(object s, System.Threading.ThreadExceptionEventArgs e) { Died(crashLog, e.Exception); };
+        AppDomain.CurrentDomain.UnhandledException += delegate(object s, UnhandledExceptionEventArgs e) { Died(crashLog, e.ExceptionObject as Exception); };
         Application.AddMessageFilter(new Wheels()); // the wheel scrolls whatever the pointer is over
         bool demo = args.Contains("--demo");
         if (args.Contains("--light")) Theme.Dark = false;
@@ -743,6 +760,8 @@ partial class MainForm : Form {
                 main.Pick(nth(1));
                 main.Detail_.Note.Pop("Erase finished", "Every sector zeroed and read back", Theme.Green, "check"); }); };
             if (args.Contains("--demo-settings")) main.Shown += delegate { main.BeginInvoke((Action)delegate { main.SettingsWindow(); }); };
+            if (args.Contains("--demo-check")) main.Shown += delegate { main.BeginInvoke((Action)delegate {
+                var w = main.CheckWindow(); w.StartPosition = FormStartPosition.Manual; w.Location = new Point(0, 0); w.Show(); }); };
             if (args.Contains("--demo-help")) main.Shown += delegate { main.BeginInvoke((Action)delegate {
                 var w = main.HelpWindow(); w.StartPosition = FormStartPosition.Manual; w.Location = new Point(0, 0); w.Show(); }); };
             if (args.Contains("--demo-listing")) main.Shown += delegate { main.BeginInvoke((Action)delegate { var w = main.ListingWindow(nth(1).Rec); w.StartPosition = FormStartPosition.Manual; w.Location = new Point(0, 0); w.Show(); }); };
