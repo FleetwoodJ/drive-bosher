@@ -223,7 +223,7 @@ partial class MainForm {
 
 partial class MainForm {
     public void SettingsWindow() {
-        var f = new Sheet("Settings", 520, 636);
+        var f = new Sheet("Settings", 520, 660);
         f.Heading("Settings", "These are remembered between sessions.", Theme.Accent, "gear");
         var sound = new Check("Play a sound when a job finishes") { Left = Theme.U(24), Top = Theme.U(104), Checked = prefs.Sound };
         var flash = new Check("Flash the taskbar button when a job finishes") { Left = Theme.U(24), Top = Theme.U(140), Checked = prefs.Flash };

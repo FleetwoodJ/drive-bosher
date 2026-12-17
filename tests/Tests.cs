@@ -55,7 +55,7 @@ static class Tests {
 
         Console.WriteLine("Accent colours");
         Check(Accents.Names.Length == Accents.All.GetLength(0), "every tone has a name and a colour");
-        Check(Accents.Names[0] == "Violet", "violet is the default");
+        Check(Accents.Names[0] == "Indigo" && Accents.All[0, 0] == 0x7C7CFF, "indigo is the default");
         for (int i = 0; i < Accents.Names.Length; i++)
             Check(Accents.All[i, 0] != Accents.All[i, 1], Accents.Names[i] + ": a different shade for light mode");
 

@@ -196,13 +196,11 @@ static class Icons {
 
 static class Accents {
     // Green, amber and red already mean passed, warning and failed, so no tone here goes near them
-    public static readonly string[] Names = { "Violet", "Indigo", "Blue", "Sky", "Magenta" };
+    public static readonly string[] Names = { "Indigo", "Teal", "Magenta" };
     // dark fill, light fill, dark highlight, light highlight: each tone needs both themes to stay readable
     public static readonly int[,] All = {
-        { 0xA472FF, 0x6D28D9, 0xC4A2FF, 0xA472FF },
         { 0x7C7CFF, 0x4338CA, 0xA8A4FF, 0x7C7CFF },
-        { 0x5B8CFF, 0x2B5BDB, 0x8FB4FF, 0x5B8CFF },
-        { 0x38BDF8, 0x0369A1, 0x8AD8FB, 0x38BDF8 },
+        { 0x2FD2C2, 0x0F766E, 0x7BE6DB, 0x2FD2C2 },
         { 0xE27BE0, 0x9D2693, 0xF0AEEF, 0xE27BE0 } };
 }
 
