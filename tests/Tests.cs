@@ -63,6 +63,25 @@ static class Tests {
         asked.HiddenChecked = true;
         Check(Pdf.Fingerprint(asked) != Pdf.Fingerprint(notAsked), "the fingerprint covers whether hidden areas were checked");
 
+        Console.WriteLine("A drive that comes back after its erase");
+        var back = new Record { EraseResult = "Passed", EraseDate = "1 Dec 2026 10:00", Healthy = true, Mode = Erasure.Clear, Reallocated = 0, Pending = 0, Rpm = 7200, HiddenChecked = true, Cycles = 14 };
+        back.Vouch();
+        var same = Smart.Parse(Json("x")); same.Cycles = 14; back.Apply(same);
+        Check(!back.Unplugged && Safety.Of(back) == Safety.Clean, "still plugged in since the erase, it stays Safe to pass on");
+        var cycled = Smart.Parse(Json("x")); cycled.Cycles = 15; back.Apply(cycled);
+        Check(back.Unplugged && Safety.Of(back) == Safety.Unknown && Safety.Why(back).Contains("unplugged"), "switched off since the erase, it cannot say for certain until checked");
+        back.Vouch();
+        Check(!back.Unplugged && Safety.Of(back) == Safety.Clean && back.EraseCycles == 15, "Check it is empty vouches for it again from the new count");
+        var sanitised = new Record { EraseResult = "Passed", Mode = Erasure.Purge, Cycles = 3 }; sanitised.Vouch();
+        var later = Smart.Parse(Json("x")); later.Cycles = 4; sanitised.Apply(later);
+        Check(Safety.Of(sanitised) == Safety.Unknown, "a sanitised drive switched off since is not vouched for either");
+        var ssdBack = new Record { EraseResult = "Passed", Mode = Erasure.Clear, Rpm = 0, Unplugged = true };
+        Check(Safety.Of(ssdBack) == Safety.Risk, "an SSD stays Not fully cleared, the stronger warning, when also unplugged");
+        var noErase = new Record { Cycles = 3 }; noErase.Vouch(); noErase.Apply(later);
+        Check(!noErase.Unplugged, "a drive that was never erased is not flagged");
+        var forgot = new Record { EraseResult = "Passed", Unplugged = true, EraseCycles = 4 }; forgot.ForgetResults();
+        Check(!forgot.Unplugged && forgot.EraseCycles == null, "a different drive in the dock starts clean");
+
         Console.WriteLine("ATA sanitise command, built without a drive");
         byte[] cur, prev;
         Ata.TaskFiles(Ata.OverwriteExt, Ata.OverwriteCount(1), Ata.OverwriteLba(0), Ata.SanitizeCommand, out cur, out prev);

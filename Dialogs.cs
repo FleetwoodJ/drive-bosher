@@ -286,7 +286,7 @@ partial class MainForm {
         { "Remove from archive", "Deletes what this PC saved about a drive: its results and its log. The drive is never touched, and PDFs you have already exported are kept." },
         { "Safe to pass on", "Shown once a drive has been erased. The read-back confirmed every sector is zero, and either the drive reports no retired sectors and no hidden area, or Drive sanitise reached those too. There is nowhere data could be hiding." },
         { "Not fully cleared", "The erase worked, but this drive has retired some sectors as bad, hides an area from Windows, or is an SSD, and it was overwritten rather than sanitised. Overwriting cannot reach those. If the drive held anything sensitive, destroy it rather than pass it on." },
-        { "Cannot say for certain", "The erase worked, but the drive did not report how many sectors it has retired, so there is no way to rule them out. This usually means smartmontools is missing or the USB adapter hides SMART. Install smartmontools or connect the drive directly, choose Refresh, then run Check it is empty." },
+        { "Cannot say for certain", "The erase worked, but the drive did not report how many sectors it has retired, so there is no way to rule them out. This usually means smartmontools is missing or the USB adapter hides SMART. Install smartmontools or connect the drive directly, choose Refresh, then run Check it is empty. It is also shown when an erased drive has been unplugged or switched off since, because it could have been used elsewhere: Check it is empty clears it." },
         { "If the drive held sensitive data", "Overwriting is the right method for a healthy hard drive and this app proves it worked. Overwriting cannot be trusted on an SSD at all: use Drive sanitise where the drive supports it. For a drive that is not fully cleared, or anything you cannot afford to get wrong, destroy the drive." } };
 
     public Sheet HelpWindow() {
@@ -332,7 +332,7 @@ partial class MainForm {
     public Sheet CheckWindow() {
         var looks = demo
             ? new List<Look> { new Look("Windows", "Demo mode: nothing was really checked", 1) }
-            : SelfCheck.Run(root, Smartctl(), Signed(Winget, "Microsoft Corporation"));
+            : SelfCheck.Run(root, Smartctl());
         var f = new Sheet("Check this PC", 620, 184 + looks.Count * 46);
         f.Heading("Check this PC", "What the app needs, and whether this PC has it.", Theme.Accent, "shield");
         for (int i = 0; i < looks.Count; i++) {

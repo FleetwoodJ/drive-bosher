@@ -4,7 +4,7 @@ A Windows desktop app that fully erases hard drives, runs SMART tests, and issue
 certificate of erasure. Written for Joseph, who refurbishes and resells drives and needs
 to be able to say honestly that nothing on a drive can be recovered.
 
-**Status: never yet run on Windows.** It compiles clean, 94 automated tests pass, and the
+**Status: never yet run on Windows.** It compiles clean, 101 automated tests pass, and the
 erase and read-back code has been exercised against a disk image through a C shim. No part
 of it has executed against real hardware. The first Windows run is the next milestone.
 
@@ -15,7 +15,7 @@ on stock Windows with nothing to install.
 
 ```sh
 sh build.sh        # produces DriveBosher.exe
-sh tests/run.sh    # 94 tests, must all pass before a commit
+sh tests/run.sh    # 101 tests, must all pass before a commit
 ```
 
 Needs `mono` (`brew install mono` on macOS). There is no .NET SDK dependency and no
@@ -90,8 +90,6 @@ Everything left needs a Windows machine:
 - The hidden-area check over direct SATA, ideally on a drive with an HPA set (`hdparm -N` on Linux can set one).
 - Cross-check the health readings against CrystalDiskInfo.
 - Code signing — the exe is unsigned, so Windows warns on launch.
-- `Trusted()` in `App.cs` calls `WinVerifyTrust` and has never executed; if it misbehaves
-  the only symptom is the Install button offering the manual download instead.
 
 ## Repository
 

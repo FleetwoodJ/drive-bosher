@@ -8,7 +8,6 @@ using System.IO;
 using System.Linq;
 using System.Management;
 using System.Runtime.InteropServices;
-using System.Security.Cryptography.X509Certificates;
 using System.Security.Principal;
 using System.Text;
 using System.Threading;
@@ -431,36 +430,18 @@ partial class MainForm : Form {
         Reload();
     }
 
-    // Runs winget in a visible window, so any licence or source prompts are yours to answer
     const string SmartSite = "https://builds.smartmontools.org/";
-    static string Winget { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Microsoft\WindowsApps\winget.exe"); } }
     // Opened through explorer, so the browser runs as the signed-in user and not as administrator
     void OpenLink(string url) {
         try { Process.Start(Explorer, url); } catch (Exception ex) { Msg.Info(this, "Could not open the browser: " + ex.Message + "\n\n" + url); }
     }
+    // This app runs as administrator, so it never starts an installer itself: anything it ran from a folder the
+    // signed-in user can change could be swapped for something else first. The download page opens instead.
     void InstallSmartctl() {
         if (demo) { Msg.Info(this, "Demo mode: nothing is installed."); return; }
-        // This app runs as administrator and that folder is writable by the user, so only Microsoft's own signed winget is run
-        if (!Signed(Winget, "Microsoft Corporation")) {
-            if (Msg.Ask(this, "Windows Package Manager (winget) is not on this PC, or is not the copy Microsoft signed, so it cannot install smartmontools for you.\n\n"
-                + "You can install it by hand instead: download the Windows installer, accept the default folder, then come back and choose Refresh.\n\n"
-                + "Open the smartmontools download page now?", "Install smartmontools by hand")) OpenLink(SmartSite);
-            return;
-        }
-        if (!Msg.Ask(this, "This uses Windows Package Manager (winget) and needs internet access. A window will open so you can watch it.", "Install smartmontools?")) return;
-        try {
-            var p = Process.Start(new ProcessStartInfo(SystemExe("cmd.exe"), "/c \"\"" + Winget + "\" install -e --id smartmontools.smartmontools --source winget\" & pause") { UseShellExecute = false, WorkingDirectory = Environment.SystemDirectory });
-            install.Enabled = false;
-            var t = new Thread(delegate() {
-                p.WaitForExit();
-                BeginInvoke((Action)delegate {
-                    install.Enabled = true;
-                    if (Smartctl() != null) { ShowInstall(false); if (running == 0) Reload(); }
-                    else if (Msg.Ask(this, "smartmontools still is not there. Open the download page so you can install it by hand?", "That did not work")) OpenLink(SmartSite);
-                });
-            });
-            t.IsBackground = true; t.Start();
-        } catch (Exception ex) { Msg.Info(this, "Could not start the install: " + ex.Message); }
+        if (Msg.Ask(this, "Download the Windows installer from the smartmontools page, run it and accept the default folder. Then come back and choose Refresh.\n\n"
+            + "If you prefer winget, run this in an ordinary Command Prompt instead:\nwinget install -e --id smartmontools.smartmontools\n\n"
+            + "Open the smartmontools download page now?", "Install smartmontools")) OpenLink(SmartSite);
     }
 
     List<DriveCard> Demo() {
@@ -535,57 +516,7 @@ partial class MainForm : Form {
         var path = Path.Combine(Environment.GetEnvironmentVariable("ProgramW6432") ?? Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), @"smartmontools\bin\smartctl.exe");
         return File.Exists(path) ? path : null;
     }
-    public static string Winget_ { get { return Winget; } }
     static string SystemExe(string name) { return Path.Combine(Environment.SystemDirectory, name); }
-    // True only if Windows itself validates the file's Authenticode signature AND that signature is the named publisher's.
-    // Reading the certificate alone is not enough: a tampered file can still carry a genuine certificate that no longer
-    // matches its contents, so WinVerifyTrust is asked to check the signature against the bytes on disk.
-    public static bool Signed(string path, string publisher) {
-        try {
-            if (!File.Exists(path)) return false;
-            if (!Trusted(path)) return false;
-            var cert = new X509Certificate2(X509Certificate.CreateFromSignedFile(path));
-            return cert.Subject.IndexOf("O=" + publisher, StringComparison.OrdinalIgnoreCase) >= 0;
-        } catch (Exception) { return false; }
-    }
-    // WINTRUST_FILE_INFO and WINTRUST_DATA, field for field in the order Windows declares them, so the
-    // marshaller lays them out and aligns them itself rather than us computing offsets by hand.
-    [StructLayout(LayoutKind.Sequential)] struct TrustFile {
-        public uint Size; public IntPtr Window;
-        [MarshalAs(UnmanagedType.LPWStr)] public string Path;
-        public IntPtr KnownSubject;
-    }
-    [StructLayout(LayoutKind.Sequential)] struct TrustData {
-        public uint Size; public IntPtr PolicyCallbackData, SipClientData;
-        public uint UIChoice, RevocationChecks, UnionChoice;
-        public IntPtr Union;
-        public uint StateAction; public IntPtr StateData;
-        [MarshalAs(UnmanagedType.LPWStr)] public string Url;
-        public uint ProvFlags, UIContext;
-    }
-    [DllImport("wintrust.dll", CharSet = CharSet.Unicode)] static extern int WinVerifyTrust(IntPtr window, ref Guid action, ref TrustData data);
-    // Asks Windows whether the file's Authenticode signature is valid for its current contents and chains to a
-    // trusted root. Nothing is fetched from the network, and no dialog is ever shown. Any failure answers no,
-    // which only means the Install button offers the manual download instead.
-    static bool Trusted(string path) {
-        var action = new Guid("00AAC56B-CD44-11D0-8CC2-00C04FC295EE"); // WINTRUST_ACTION_GENERIC_VERIFY_V2
-        var file = new TrustFile { Size = (uint)Marshal.SizeOf(typeof(TrustFile)), Path = path };
-        IntPtr pFile = Marshal.AllocHGlobal((int)file.Size);
-        try {
-            Marshal.StructureToPtr(file, pFile, false);
-            var data = new TrustData {
-                Size = (uint)Marshal.SizeOf(typeof(TrustData)),
-                UIChoice = 2,        // WTD_UI_NONE: never put a dialog in front of the user
-                RevocationChecks = 0,// WTD_REVOKE_NONE: the chain is still checked, nothing is fetched
-                UnionChoice = 1,     // WTD_CHOICE_FILE
-                Union = pFile,
-                StateAction = 0,     // WTD_STATEACTION_IGNORE: one shot, Windows cleans up after itself
-                ProvFlags = 0x00001000 | 0x00000010 // cache-only URL retrieval, and the stricter Safer policy
-            };
-            return WinVerifyTrust(new IntPtr(-1), ref action, ref data) == 0;
-        } catch (Exception) { return false; }
-        finally { Marshal.DestroyStructure(pFile, typeof(TrustFile)); Marshal.FreeHGlobal(pFile); }
-    }
     // Commands go in on standard input, so there is no script file for another program to alter
     static string DiskPart(params string[] commands) {
         using (var p = Process.Start(new ProcessStartInfo(SystemExe("diskpart.exe")) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true })) {
@@ -613,9 +544,10 @@ partial class MainForm : Form {
     }
     Smart ReadSmart(DriveCard c) {
         var s = Smart.Parse(SmartCall(c.Disk.Number, "-x -j"));
-        bool other = c.Rec.IsOtherDrive(s);
+        bool other = c.Rec.IsOtherDrive(s), was = c.Rec.Unplugged;
         if (other) c.Rec.ForgetResults();
         c.Rec.Apply(s); Save(c.Rec);
+        if (c.Rec.Unplugged && !was) Log(c, "This drive has been unplugged or switched off since it was erased. Run Check it is empty before passing it on");
         if (other) throw new DriveChanged();
         return s;
     }
@@ -726,7 +658,9 @@ partial class MainForm : Form {
                 if (was) Log(c, "Data was found, so this drive no longer counts as erased");
                 throw;
             }
-            c.Rec.Verified = covered; c.Rec.CheckedDate = DateTime.Now.ToString("d MMM yyyy HH:mm"); NoteHidden(c); Save(c.Rec);
+            c.Rec.Verified = covered; c.Rec.CheckedDate = DateTime.Now.ToString("d MMM yyyy HH:mm"); NoteHidden(c);
+            if (c.Rec.Erased) c.Rec.Vouch();
+            Save(c.Rec);
             Log(c, "Checked " + covered.ToString("N0") + " bytes (" + Text_.Big(covered) + "): every one a zero, nothing was written");
         }, true);
     }
@@ -747,7 +681,7 @@ partial class MainForm : Form {
             NoteHidden(c);
             var start = DateTime.Now;
             c.Rec.EraseResult = "Failed"; c.Rec.EraseDate = start.ToString("d MMM yyyy HH:mm"); c.Rec.EraseTime = "";
-            c.Rec.Verified = 0; c.Rec.CheckedDate = ""; // nothing from before this erase may vouch for it
+            c.Rec.Verified = 0; c.Rec.CheckedDate = ""; c.Rec.EraseCycles = null; c.Rec.Unplugged = false; // nothing from before this erase may vouch for it
             c.Rec.Passes = passes; c.Rec.Mode = mode; Save(c.Rec);
             if (mode == Erasure.Purge) {
                 string why;
@@ -805,6 +739,7 @@ partial class MainForm : Form {
             c.Rec.EraseResult = "Passed"; c.Rec.EraseTime = (DateTime.Now - start).ToString(@"d\d\ hh\h\ mm\m"); Save(c.Rec);
             Log(c, "Erase passed: " + Erasure.Method(mode) + ", then read back as zeros");
             if (Smartctl() != null) try { ReadSmart(c); } catch (Exception ex) { Log(c, ex.Message); }
+            c.Rec.Vouch(); Save(c.Rec);
         }, true);
     }
 

@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- An erased drive that has been unplugged or switched off since is no longer vouched for. Its
+  power-cycle count is noted when the erase passes; if it has gone up when the drive comes back,
+  the verdict becomes *Cannot say for certain* until **Check it is empty** confirms it is still
+  blank, because it could have been used somewhere else in between
+- The Install Smart Monitoring Tools button opens the smartmontools download page instead of
+  running winget. The app runs as administrator, and winget lives in a folder the signed-in user
+  can change, so there was a moment between checking it and running it when it could have been
+  swapped. The WinVerifyTrust check, which had never run, is gone with it, and so is the Package
+  manager row in Check this PC. 101 automated tests pass
+
 ## 1.2 — 17 December 2026
 
 Look and feel, and a redesigned certificate. Nothing about how a drive is erased or checked

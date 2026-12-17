@@ -49,6 +49,9 @@ public class Record {
     public bool? Healthy;
     public string Hidden = "", CheckedDate = "", Link = "", Price = "", Country = "", Extras = "", Mode = "";
     public bool HiddenChecked; // the drive was asked about hidden areas and answered
+    // The drive's power-cycle count when it was last erased or checked empty. If it has gone up, the drive has been
+    // switched off or unplugged since, and could have been written to somewhere else, so the erase no longer vouches for it.
+    public long? EraseCycles; public bool Unplugged;
     public int Passes, Quantity = 1;
     public long Verified; // bytes confirmed to read back as zeros
     public long? HoursFirst, Hours, Cycles, Temp, Reallocated, Pending, Uncorrectable;
@@ -59,16 +62,20 @@ public class Record {
         TestType = ""; TestResult = "Not run"; TestDate = ""; EraseResult = "Not run"; EraseDate = ""; EraseTime = "";
         SmartSerial = ""; HoursFirst = null;
         Verified = 0; CheckedDate = ""; Hidden = ""; HiddenChecked = false; Mode = ""; Passes = 0;
+        EraseCycles = null; Unplugged = false;
     }
     public void Apply(Smart s) {
         if (s.Model != "") Model = s.Model; if (s.Serial != "") Serial = SmartSerial = s.Serial;
         if (s.FormFactor != "") FormFactor = s.FormFactor; if (s.Rpm != null) Rpm = s.Rpm;
+        if (Erased && EraseCycles != null && s.Cycles != null && s.Cycles > EraseCycles) Unplugged = true;
         Healthy = s.Healthy; Hours = s.Hours; Cycles = s.Cycles; Temp = s.Temp;
         Reallocated = s.Reallocated; Pending = s.Pending; Uncorrectable = s.Uncorrectable;
         if (HoursFirst == null) HoursFirst = s.Hours;
     }
     public bool Tested { get { return TestResult == "Passed" && Healthy == true && (Pending ?? 0) == 0; } }
     public bool Erased { get { return EraseResult == "Passed"; } }
+    // Called when an erase passes or a check finds the drive empty: from here on, a power cycle means it must be checked again
+    public void Vouch() { EraseCycles = Cycles; Unplugged = false; }
 }
 
 // Whether everything that was ever on the drive has really gone.
@@ -79,10 +86,13 @@ public static class Safety {
 
     public static int Of(Record r) {
         if (!r.Erased) return No;
-        if (r.Mode == Erasure.Purge) return Clean; // the firmware reached the parts overwriting cannot
-        if (Solid(r)) return Risk;                  // wear levelling keeps old copies an overwrite never touches
-        if (r.Hidden != "") return Risk;
-        if ((r.Reallocated ?? 0) > 0 || (r.Pending ?? 0) > 0) return Risk;
+        if (r.Mode != Erasure.Purge) {              // the firmware reached the parts overwriting cannot
+            if (Solid(r)) return Risk;              // wear levelling keeps old copies an overwrite never touches
+            if (r.Hidden != "") return Risk;
+            if ((r.Reallocated ?? 0) > 0 || (r.Pending ?? 0) > 0) return Risk;
+        }
+        if (r.Unplugged) return Unknown;            // switched off since: it may have been used somewhere else
+        if (r.Mode == Erasure.Purge) return Clean;
         if (r.Reallocated == null) return Unknown;  // no count of retired sectors, so nothing to say they are none
         return Clean;
     }
@@ -108,6 +118,7 @@ public static class Safety {
                 if (r.Hidden != "") return "The drive reports a " + r.Hidden + ", an area hidden from Windows that overwriting cannot reach. If this drive held anything sensitive, destroy it instead of passing it on.";
                 return "This drive has retired " + Text_.V((r.Reallocated ?? 0) + (r.Pending ?? 0)) + " sector(s) as bad. Overwriting cannot reach a retired sector, so old data may still sit there. If this drive held anything sensitive, destroy it instead of passing it on.";
             case Unknown:
+                if (r.Unplugged) return "This drive was erased" + (r.EraseDate != "" ? " on " + r.EraseDate : "") + ", but it has been unplugged or switched off since, so it could have been used somewhere else. Run Check it is empty to confirm it is still blank.";
                 return "The erase passed, but the drive has not reported how many sectors it has retired, so there is no way to say none were left behind. If smartmontools is missing, install it, choose Refresh, then run Check it is empty.";
             default:
                 return "Until the drive has been erased and read back, assume everything that was on it is still there.";
