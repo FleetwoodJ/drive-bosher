@@ -10,7 +10,7 @@ class DriveCard : Control {
     public Disk Disk; public Record Rec; public readonly MainForm App;
     public volatile bool Busy, Stop, Unstoppable;
     public readonly bool Archived;
-    public string Stage = "", Note = "", Rate = "", Left_ = "", Finish = "", Amount = "";
+    public string Job = "", Stage = "", Note = "", Rate = "", Left_ = "", Finish = "", Amount = "";
     public int Pct, Step = -1; // which of Stages is running
     public string[] Stages = { "Prepare", "Write zeros", "Read back" };
     readonly Tween hover, mark, bar;
@@ -127,7 +127,11 @@ class Detail : Panel {
         Stop = new Btn("Stop", Kind.Secondary, delegate {
             var c = Card; if (c == null) return;
             if (c.Unstoppable) { Msg.Info(app, "A drive sanitize runs inside the drive itself and cannot be called off. It carries on even if the PC is restarted, and the drive stays unusable until it finishes.", "This one cannot be stopped"); return; }
-            if (Msg.Ask(app, "A stopped erase counts as failed.", "Stop this job?")) c.Stop = true;
+            var why = c.Job == "ERASING" ? "A stopped erase counts as failed."
+                : c.Job == "VERIFYING" ? "Nothing has been written. The check ends with no result."
+                : c.Job.Contains("SMART") ? "The drive is told to end its self-test, and the test is recorded as incomplete."
+                : "Nothing on the drive is changed.";
+            if (Msg.Ask(app, why, "Stop this job?")) c.Stop = true;
         }, "stop");
         Health = new Btn("Health details", Kind.Secondary, delegate { app.ShowHealth(Card); }, "heart");
         Report = new Btn("PDF report", Kind.Secondary, delegate { app.Export(Card); }, "file");
@@ -140,8 +144,8 @@ class Detail : Panel {
         var tip = new ToolTip { AutoPopDelay = 15000, InitialDelay = 450, ReshowDelay = 200 };
         tip.SetToolTip(Quick, "Ask the drive to check itself, a couple of minutes. Nothing is written.");
         tip.SetToolTip(Full, "Ask the drive to read its whole surface. Hours. Nothing is written.");
-        tip.SetToolTip(Erase, "Write zeros over every sector, then read the whole drive back. Hours. Cannot be undone.");
-        tip.SetToolTip(Stop, "Stop the job. A stopped erase counts as failed.");
+        tip.SetToolTip(Erase, "Erase every sector with the method you pick, then read the whole drive back. Hours. Cannot be undone.");
+        tip.SetToolTip(Stop, "Stop the job. A stopped erase counts as failed. A drive sanitize cannot be stopped.");
         tip.SetToolTip(Health, "Everything the drive reports about itself, attribute by attribute.");
         tip.SetToolTip(Check, "Read the whole drive and confirm every sector is still zero. Writes nothing.");
         tip.SetToolTip(Report, "A certificate of erasure for this drive, as a PDF.");

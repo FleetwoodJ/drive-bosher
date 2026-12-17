@@ -63,6 +63,7 @@ public static class Pdf {
     public static string Verdict(Record r) {
         if (r.EraseResult == "Failed" || r.TestResult == "Failed" || r.Healthy == false || (r.Pending ?? 0) > 0) return "FAIL";
         if (r.Erased && Safety.Of(r) == Safety.Risk) return "NOT FULLY CLEARED";
+        if (r.Erased && Safety.Of(r) == Safety.Unknown) return "NOT CONFIRMED"; // the app says Cannot say for certain
         if (r.Erased && r.Tested) return "PASS";
         return r.Erased ? "ERASED, NOT TESTED" : "NOT ERASED";
     }
@@ -78,14 +79,24 @@ public static class Pdf {
         p.Text(Page.M + 43, Page.H - 55, "Drive erasure report", 9, false, "0.62 0.67 0.74");
         p.Right(Page.W - Page.M, Page.H - 40, right, 9, false, "0.62 0.67 0.74");
     }
-    static void Footer(Page p, int number, int of, double y) { Footer(p, number, of, y, "One pass of zeros to every addressable sector, then a full read-back to confirm every byte is zero."); }
-    static void Footer(Page p, int number, int of, double y, string method) {
-        y = Math.Max(112, Math.Min(y, Page.H - 300));
-        p.Fill(Page.M, y - 4, Page.W - 2 * Page.M, 60, Paper);
-        p.Text(Page.M + 14, y + 40, "METHOD", 7.5f, true, Grey);
-        p.Text(Page.M + 14, y + 26, method, 8.5f, false, Ink);
-        p.Text(Page.M + 14, y + 12, "LIMITS", 7.5f, true, Grey);
-        p.Text(Page.M + 14, y - 2, "Sectors the drive has retired cannot be reached this way, nor can an area hidden from Windows. Overwriting cannot sanitise an SSD.", 8.5f, false, Ink);
+    // The summary covers drives erased in different ways, so it names no one method
+    static void Footer(Page p, int number, int of, double y) {
+        Footer(p, number, of, y, "Each drive's own page names the method used. Every erase ends with a full read-back to confirm every byte is zero.",
+            "Overwriting cannot reach sectors a drive has retired, an area hidden from Windows, or the spare flash in an SSD. Drive sanitize can.");
+    }
+    static void Footer(Page p, int number, int of, double y, string method, string limits) {
+        // Wrapped to the box, which grows downwards for each extra line
+        double room = Page.W - 2 * Page.M - 28;
+        var how = Wrap(method, room, 8.5f); var limit = Wrap(limits, room, 8.5f);
+        int extra = how.Count + limit.Count - 2;
+        y = Math.Max(112 + 11 * extra, Math.Min(y, Page.H - 300));
+        p.Fill(Page.M, y - 8 - 11 * extra, Page.W - 2 * Page.M, 64 + 11 * extra, Paper);
+        double at = y + 40;
+        p.Text(Page.M + 14, at, "METHOD", 7.5f, true, Grey); at -= 14;
+        foreach (var line in how) { p.Text(Page.M + 14, at, line, 8.5f, false, Ink); at -= 11; }
+        at -= 3;
+        p.Text(Page.M + 14, at, "LIMITS", 7.5f, true, Grey); at -= 14;
+        foreach (var line in limit) { p.Text(Page.M + 14, at, line, 8.5f, false, Ink); at -= 11; }
         p.Rule(Page.M, 92, Page.W - 2 * Page.M, Faint);
         p.Text(Page.M, 78, "Drive Bosher  ·  generated " + DateTime.Now.ToString("d MMM yyyy HH:mm", CultureInfo.InvariantCulture), 8, false, Grey);
         p.Right(Page.W - Page.M, 78, "Page " + number + " of " + of, 8, false, Grey);
@@ -191,7 +202,10 @@ public static class Pdf {
         Footer(p, number, of, y - 112, mode == Erasure.Purge
             ? "The drive's own firmware overwrote every sector it holds, including any it has retired, then a full read-back confirmed every byte is zero."
             : three ? "Three write passes over every addressable sector (random, random, zeros), then a full read-back to confirm every byte is zero."
-            : "One pass of zeros to every addressable sector, then a full read-back to confirm every byte is zero.");
+            : "One pass of zeros to every addressable sector, then a full read-back to confirm every byte is zero.",
+            mode == Erasure.Purge
+            ? "Relies on the drive's firmware doing what it reports. The read-back can only check the sectors Windows can address."
+            : "Sectors the drive has retired cannot be reached this way, nor can an area hidden from Windows. Overwriting cannot sanitise an SSD.");
         return p;
     }
 

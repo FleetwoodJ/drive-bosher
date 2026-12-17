@@ -102,7 +102,7 @@ Go through each of these and compare it with the renders you have already approv
 - Click each drive card in turn: the detail pane, the verdict line and the ring.
 - **Full erase** on any card: the confirmation sheet and the three methods. (In demo it goes
   no further.)
-- **Health details**, **PDF report**, **eBay listing**, the settings sheet, the help sheet.
+- **Health details**, **PDF report**, **Write listing**, the settings sheet, the help sheet.
 - Toggle light and dark.
 - Close and run again with `--scale=1.5` and with `--light`.
 
