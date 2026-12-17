@@ -22,7 +22,7 @@ These and the warnings are shown once on each new install and must be accepted.
 - **Check it is empty**: reads a drive back and confirms it is still all zeros, writing nothing
 - Quick and full SMART self-tests, and a health view with every SMART attribute
 - Drive list split into **Active** (plugged in now) and **Archive** (what you have already done, in folders by erase date), with a running tally of drives erased and an amber dot on any archive day holding a drive that did not finish clean
-- **Certificate of erasure** as a PDF, on the NIST SP 800-88 Rev. 2 template: device, method, verification, result, the tool and its version, a certificate number, a fingerprint of the record, and a line for you and the client to sign
+- **Certificate of erasure** as a PDF, carrying the fields NIST SP 800-88 Rev. 2 recommends: device, method, verification, result, the tool and its version, a certificate number, a fingerprint of the record, and a line for you and the client to sign
 - eBay title and description built from the drive's own readings
 - A plain verdict per drive: **Safe to pass on**, **Not fully cleared** with the reason, or **Cannot say for certain** when the drive does not report how many sectors it has retired
 - Light and dark themes, four accent colours (indigo, teal, magenta, graphite), a settings sheet, tooltips and a help sheet
@@ -60,3 +60,12 @@ The app is not code signed, so keep it in a folder only administrators can write
 
 ## Build and test
 `sh build.sh` (Mono `mcs`). `sh tests/run.sh` (Mono and gcc; touches no real disk). `DriveBosher.exe --demo` shows sample data; add `--light` for the light theme, `--demo-bare` for no drives plugged in, or `--scale=1.25` to check high-DPI layout.
+
+## Licence and disclaimer
+Copyright (c) 2026 Joseph F. All rights reserved. See [LICENSE](LICENSE).
+
+Drive Bosher comes with no warranty. It permanently destroys data, and you use it at your own risk. Its certificate records what the app did and what the drive reported; it is not a guarantee that data cannot be recovered by any means.
+
+The erase methods follow NIST SP 800-88. Drive Bosher is not certified or endorsed by NIST or any other body.
+
+smartmontools is a separate program, licensed under the GPL, and is not included. eBay is a trademark of eBay Inc. Windows is a trademark of Microsoft Corporation. Drive Bosher is not affiliated with or endorsed by either.
