@@ -45,7 +45,7 @@ Switches: `--demo` (fake drives, touches no hardware), `--still` (no animation),
 | `Ata.cs` | ATA Sanitize and the HPA/DCO hidden-area check via `IOCTL_ATA_PASS_THROUGH_DIRECT`. **Never tested on real hardware** |
 | `Check.cs` | The "Check this PC" self-check report |
 | `Core.cs` | Data types (`Disk`, `Smart`, `Record`, `Safety`, `Erasure`) and all user-facing wording in `Text_` |
-| `Ui.cs` | Theme, icons, and every custom control |
+| `UI.cs` | Theme, icons, and every custom control |
 | `Panels.cs` | `DriveCard` (sidebar) and `Detail` (the right-hand pane) |
 | `Dialogs.cs` | Confirmations, settings, help, eBay listing builder, self-check window |
 | `Health.cs` | CrystalDiskInfo-style attribute view |
