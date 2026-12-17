@@ -419,10 +419,6 @@ class Sheet : Form {
             Theme.Text(g, subtitle, 12.5f, false, Theme.Dim, new Rectangle(Theme.U(85), Theme.U(50), p.Width - Theme.U(94), Theme.U(20)));
         }));
     }
-    public Label SayRight(string text, int rightEdge, int y, int w, int h, Color? colour = null, float size = 13, bool bold = false) {
-        var l = Say(text, rightEdge - w, y, w, h, colour, size, bold);
-        l.TextAlign = ContentAlignment.MiddleRight; return l;
-    }
     public Label Say(string text, int x, int y, int w, int h, Color? colour = null, float size = 13, bool bold = false) {
         var l = new Label { Text = text, Left = Theme.U(x), Top = Theme.U(y), Width = Theme.U(w), Height = Theme.U(h), ForeColor = colour ?? Theme.Fg, BackColor = Color.Transparent, Font = Theme.Font(size, bold), UseMnemonic = false };
         Controls.Add(l); return l;

@@ -238,12 +238,13 @@ partial class MainForm {
         f.Controls.Add(warm); f.Controls.Add(hot);
         EventHandler usable = delegate { warm.Enabled = hot.Enabled = heat.Checked; };
         heat.CheckedChanged += usable; usable(null, null);
-        f.Say(Theme.Spaced("ACCENT COLOUR"), 24, 312, 440, 20, Theme.Dim, 10.5f, true);
+        var heading = f.Say("", 24, 312, 460, 20, Theme.Dim, 10.5f, true);
         var tone = new Palette { Index = prefs.Tone };
         tone.SetBounds(Theme.U(22), Theme.U(336), Theme.U(44) * Accents.Names.Length, Theme.U(44));
         f.Controls.Add(tone);
-        var toneName = f.SayRight(Accents.Names[prefs.Tone], 496, 310, 200, 20, Theme.Fg, 12, true);
-        tone.Picked += delegate { Theme.Tone = tone.Index; toneName.Text = Accents.Names[tone.Index]; Restyle(); f.Invalidate(true); };
+        Action name = delegate { heading.Text = Theme.Spaced("ACCENT COLOUR") + "      " + Accents.Names[tone.Index]; };
+        name();
+        tone.Picked += delegate { Theme.Tone = tone.Index; name(); Restyle(); f.Invalidate(true); };
         f.Say(Theme.Spaced("FOR THE CERTIFICATE"), 24, 396, 440, 20, Theme.Dim, 10.5f, true);
         f.Say(Theme.Spaced("YOUR NAME"), 24, 426, 240, 20, Theme.Dim, 11, true);
         var who = new Field(24, 448, 472, 40); who.Box.Text = prefs.Who; who.Box.MaxLength = 60;
