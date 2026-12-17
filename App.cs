@@ -141,6 +141,7 @@ partial class MainForm : Form {
         // Refresh and Export share a row, so the drive list keeps the room
         refresh.Width = U(112); export.Width = U(128);
         foreach (var b in new[] { install, refresh, export }) tools.Controls.Add(b);
+        tip.SetToolTip(install, "Installs smartmontools, which the SMART tests, the health view and the verdict need.");
         tip.SetToolTip(refresh, "Look again for plugged-in drives.");
         tip.SetToolTip(export, "One PDF with a certificate for every drive, and a summary at the front.");
         var stamp = new Label { Text = "Version " + Text_.Version, Font = Theme.Font(10.5f), AutoSize = true, BackColor = Color.Transparent };

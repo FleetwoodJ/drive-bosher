@@ -281,6 +281,7 @@ partial class MainForm {
         { "PDF report", "A one page certificate of what was done to this drive and what it reported. The serial number is printed in full here, and only here, so the drive can be identified. Export all makes one file for every drive, with a summary at the front." },
         { "Write listing", "Builds an eBay title and description from the drive's own readings. It stays greyed out until the drive has passed a SMART test and reports itself healthy." },
         { "Open log", "The full activity log for this drive, as a text file." },
+        { "Drives in a USB dock", "Most docks pass SMART through, but some hide it or report the dock's own serial number, so the health view and the verdict may be missing. Erasing works either way. Drive sanitise needs the drive connected directly to the PC by SATA." },
         { "Active and Archive", "Active is what is plugged in now. Archive is every drive you have worked on before, in folders by the day you erased it. Archived drives keep their report, listing and log." },
         { "Remove from archive", "Deletes what this PC saved about a drive: its results and its log. The drive is never touched, and PDFs you have already exported are kept." },
         { "Safe to pass on", "Shown once a drive has been erased. The read-back confirmed every sector is zero, and either the drive reports no retired sectors and no hidden area, or Drive sanitise reached those too. There is nowhere data could be hiding." },
