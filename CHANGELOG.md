@@ -17,7 +17,7 @@ Help and wording checked against the code. 82 automated tests pass.
 
 ## 1.1 — 17 December 2026
 
-Fixes found reading the code before the first Windows run. 77 automated tests pass.
+Fixes found reading the code before the first Windows run. 80 automated tests pass.
 
 - Drive sanitize: the drive's progress and finished state are now read from the registers the
   ATA standard puts them in. Before, the erase would most likely have hung or ended early. A
@@ -34,6 +34,11 @@ Fixes found reading the code before the first Windows run. 77 automated tests pa
 - The summary page of Export all says how many drives it could not fit
 - The drive card says what is being written: random data, zeros, or the drive sanitizing
 - The help sheet no longer says the PDF masks the serial number
+
+### Security
+- Windows DLLs are loaded from System32 only, so a DLL planted next to the exe is never used
+- A smartctl that hangs is stopped after two minutes instead of holding a job for ever
+- A serial, model or firmware string containing "HPA" or "DCO" no longer trips the hidden-area warning
 
 ## 1.0 — 17 December 2026
 
