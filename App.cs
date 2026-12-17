@@ -64,8 +64,8 @@ static class Raw {
                     if (!write) {
                         Marshal.Copy(buf, copy, 0, want);
                         int whole = want - want % 8;
-                        for (int i = 0; i < whole; i += 8) if (BitConverter.ToInt64(copy, i) != 0) throw new Exception("Data still present near byte " + (pos + i));
-                        for (int i = whole; i < want; i++) if (copy[i] != 0) throw new Exception("Data still present at byte " + (pos + i));
+                        for (int i = 0; i < whole; i += 8) if (BitConverter.ToInt64(copy, i) != 0) throw new DataFound("Data still present near byte " + (pos + i));
+                        for (int i = whole; i < want; i++) if (copy[i] != 0) throw new DataFound("Data still present at byte " + (pos + i));
                     }
                     pos += want; progress(pos, length);
                 }
@@ -77,6 +77,9 @@ static class Raw {
 }
 
 static class Demo_ { public static bool Bare; }
+
+// The read-back found a byte that is not zero
+class DataFound : Exception { public DataFound(string message) : base(message) { } }
 
 class DriveChanged : Exception {
     public DriveChanged() : base("A different drive is now in this slot. Its old results were cleared - check the card and start again.") { }
@@ -236,7 +239,13 @@ partial class MainForm : Form {
     }
 
     static string Safe(string s) { return new string(s.Select(c => char.IsLetterOrDigit(c) || c == '-' ? c : '_').ToArray()); }
-    static string KeyOf(Disk d) { return Safe(d.Model + "_" + d.Serial); }
+    // File names carry the model, the last four of the serial and a hash of the whole serial: unique, but never the serial itself
+    static string KeyOf(Disk d) {
+        string hash;
+        using (var sha = System.Security.Cryptography.SHA256.Create())
+            hash = BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(d.Serial)), 0, 4).Replace("-", "").ToLower();
+        return Safe(d.Model + "_" + Text_.Mask(d.Serial).Replace("*", "") + "_" + hash);
+    }
     string LogPath(DriveCard c) { return Path.Combine(root, "Logs", c.Rec.Key + ".log"); }
 
     void Log(DriveCard c, string message) {
@@ -260,7 +269,7 @@ partial class MainForm : Form {
                 var r = new JavaScriptSerializer().Deserialize<Record>(File.ReadAllText(p));
                 if (r.Size != d.Size) throw new Exception("Saved results belong to a different drive.");
                 r.Key = KeyOf(d); r.Tb = d.Tb; r.Link = Text_.Bus(d.Bus);
-                if (r.Erased && d.Partitions > 0) { r.EraseResult = "Not run"; r.EraseDate = r.EraseTime = ""; } // used again since
+                if (r.Erased && d.Partitions > 0) { r.EraseResult = "Not run"; r.EraseDate = r.EraseTime = r.CheckedDate = ""; r.Verified = 0; } // used again since
                 return r;
             }
         } catch { }
@@ -372,7 +381,7 @@ partial class MainForm : Form {
     // A drive we cannot call cleanly finished: it failed, or it was erased with sectors the drive had already retired
     static bool Unsure(DriveCard c) {
         return c.Rec.TestResult == "Failed" || c.Rec.EraseResult == "Failed" || c.Rec.Healthy == false
-            || (c.Rec.Erased && (c.Rec.Reallocated > 0 || c.Rec.Pending > 0 || c.Rec.Hidden != ""));
+            || (c.Rec.Erased && Safety.Of(c.Rec) != Safety.Clean);
     }
     static string Day(object key) {
         if (key == null) return "Not erased";
@@ -653,7 +662,9 @@ partial class MainForm : Form {
         Job(c, "VERIFYING", delegate {
             Recheck(c.Disk);
             var began = DateTime.Now; var shown = DateTime.MinValue;
-            long covered = Raw.Pass(c.Disk.Number, c.Disk.Size, Raw.Verify, () => c.Stop, (done, total) => {
+            long covered;
+            try {
+                covered = Raw.Pass(c.Disk.Number, c.Disk.Size, Raw.Verify, () => c.Stop, (done, total) => {
                 if ((DateTime.Now - shown).TotalMilliseconds < 700 && done != total) return;
                 shown = DateTime.Now;
                 double secs = Math.Max(1, (shown - began).TotalSeconds), rate = done / secs;
@@ -661,7 +672,16 @@ partial class MainForm : Form {
                 c.Set("VERIFYING", "", (int)(done * 100 / total));
                 c.Progress((rate / 1e6).ToString("0") + " MB/s", "about " + Text_.Span(left) + " left",
                     Text_.Finish(DateTime.Now.Add(left)), Text_.Big(done) + " of " + Text_.Big(total), 2);
-            });
+                });
+            } catch (DataFound) {
+                // Whatever was recorded before, this drive is not empty now
+                bool was = c.Rec.Erased;
+                c.Rec.Verified = 0; c.Rec.CheckedDate = "";
+                if (was) { c.Rec.EraseResult = "Not run"; c.Rec.EraseDate = c.Rec.EraseTime = ""; }
+                Save(c.Rec);
+                if (was) Log(c, "Data was found, so this drive no longer counts as erased");
+                throw;
+            }
             c.Rec.Verified = covered; c.Rec.CheckedDate = DateTime.Now.ToString("d MMM yyyy HH:mm"); c.Rec.Hidden = HiddenArea(c) ?? ""; Save(c.Rec);
             Log(c, "Checked " + covered.ToString("N0") + " bytes (" + Text_.Big(covered) + "): every one a zero, nothing was written");
         }, true);
@@ -685,6 +705,7 @@ partial class MainForm : Form {
             if (hidden != null) Log(c, "WARNING: the drive reports a " + hidden + ", so some sectors may be hidden from Windows and will not be erased");
             var start = DateTime.Now;
             c.Rec.EraseResult = "Failed"; c.Rec.EraseDate = start.ToString("d MMM yyyy HH:mm"); c.Rec.EraseTime = "";
+            c.Rec.Verified = 0; c.Rec.CheckedDate = ""; // nothing from before this erase may vouch for it
             c.Rec.Passes = passes; c.Rec.Mode = mode; Save(c.Rec);
             if (mode == Erasure.Purge) {
                 string why;
@@ -701,15 +722,23 @@ partial class MainForm : Form {
                 Log(c, "Asking the drive to sanitize itself (ATA SANITIZE OVERWRITE)");
                 c.Set("ERASING", "", 0); c.Progress("", "", "", "", 1);
                 Ata.Start(c.Disk.Number, 0);
-                var began = DateTime.Now; int seen;
+                var began = DateTime.Now; int seen, silent = 0;
                 Thread.Sleep(3000);
-                while (Ata.Running(c.Disk.Number, out seen)) {
-                    int percent = seen < 0 ? 0 : (int)(seen * 100L / 65535);
-                    c.Set("ERASING", "", percent);
-                    c.Progress("the drive is working on its own", "started " + began.ToString("HH:mm"), "it cannot be stopped", "", 1);
+                while (true) {
+                    int state = Ata.Status(c.Disk.Number, out seen);
+                    if (state == Ata.Done) break;
+                    if (state == Ata.Failed) throw new Exception("The drive reports the sanitize failed, and it may now refuse reads and writes. Try Drive sanitize once more. If that is refused too, destroy the drive.");
+                    if (state == Ata.NoAnswer) {
+                        // A minute of silence: give up watching, but the drive carries on regardless
+                        if (++silent >= 12) throw new Exception("The drive stopped answering while it sanitized. Leave it powered on for a few hours, then run Check it is empty.");
+                    } else {
+                        silent = 0;
+                        c.Set("ERASING", "", (int)(seen * 100L / 65536));
+                        c.Progress("the drive is working on its own", "started " + began.ToString("HH:mm"), "it cannot be stopped", "", 1);
+                    }
                     Thread.Sleep(5000);
                 }
-                Log(c, "The drive reports the sanitize is finished");
+                Log(c, "The drive reports the sanitize finished without error");
             }
             for (int turn = mode == Erasure.Purge ? passes : 0; turn <= passes; turn++) {
                 bool write = turn < passes;
@@ -780,7 +809,7 @@ partial class MainForm : Form {
 
     public void Listing(DriveCard c) {
         if (!demo && Smartctl() != null) try { ReadSmart(c); } catch (Exception ex) { Log(c, ex.Message); }
-        c.Idle(); if (c.Rec.Tested) ListingWindow(c.Rec).ShowDialog(this);
+        c.Idle(); if (c.Rec.Tested) using (var w = ListingWindow(c.Rec)) w.ShowDialog(this);
     }
 
     // Writes the whole story down, then says so plainly, rather than disappearing

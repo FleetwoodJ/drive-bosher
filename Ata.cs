@@ -32,11 +32,12 @@ public static class Ata {
         current = new byte[] { (byte)feature, (byte)count, (byte)lba, (byte)(lba >> 8), (byte)(lba >> 16), 0x40, command, 0 };
         previous = new byte[] { (byte)(feature >> 8), (byte)(count >> 8), (byte)(lba >> 24), (byte)(lba >> 32), (byte)(lba >> 40), 0, 0, 0 };
     }
-    // Count for OVERWRITE EXT: passes in bits 3:0, bit 4 asks the drive to finish on the pattern itself
-    public static ushort OverwriteCount(int passes) { return (ushort)((passes & 0x0F) | 0x10); }
+    // Count for OVERWRITE EXT: passes in bits 3:0. Bit 4 (AUSE) and bit 7 (invert between passes) stay clear,
+    // so a failed sanitize leaves the drive locked in its failed state rather than letting it be used again.
+    public static ushort OverwriteCount(int passes) { return (ushort)(passes & 0x0F); }
     public static ulong OverwriteLba(uint pattern) { return (OverwriteKey << 32) | pattern; }
 
-    class Reply { public byte[] Task; public bool Ok; public int Error; }
+    class Reply { public byte[] Task, Previous; public bool Ok; public int Error; }
 
     static Reply Send(int disk, ushort feature, ushort count, ulong lba, byte command, int seconds) {
         using (var h = CreateFile(@"\\.\PhysicalDrive" + disk, 0xC0000000u, 3, IntPtr.Zero, 3, 0, IntPtr.Zero)) {
@@ -55,7 +56,7 @@ public static class Ata {
                 bool ok = DeviceIoControl(h, PassThroughDirect, mem, size, mem, size, out got, IntPtr.Zero);
                 int error = ok ? 0 : Marshal.GetLastWin32Error();
                 var back = (Direct)Marshal.PtrToStructure(mem, typeof(Direct));
-                return new Reply { Ok = ok, Error = error, Task = back.Current };
+                return new Reply { Ok = ok, Error = error, Task = back.Current, Previous = back.Previous };
             } finally { Marshal.FreeHGlobal(mem); }
         }
     }
@@ -70,17 +71,26 @@ public static class Ata {
         } catch (Exception ex) { why = ex.Message; return false; }
     }
 
-    // Progress runs 0 to 65535 while the drive is working, and the command stops reporting once it is done
-    public static bool Running(int disk, out int progress) {
+    public const int Working = 0, Done = 1, Failed = 2, NoAnswer = 3;
+
+    // Reads a SANITIZE STATUS EXT reply. The state is in the high byte of the count (bit 14 in progress,
+    // bit 15 finished without error), which comes back in the previous task file. Progress, 0 to 65535,
+    // is in LBA 15:0. Kept separate so it can be checked without a drive.
+    public static int State(byte[] current, byte[] previous, out int progress) {
+        progress = current[2] | (current[3] << 8);
+        if ((current[6] & 0x01) != 0) return Failed;   // the drive aborted the status command: it is in its failed state
+        if ((previous[1] & 0x40) != 0) return Working;
+        if ((previous[1] & 0x80) != 0) return Done;
+        return Failed;                                  // not running and not finished cleanly
+    }
+
+    public static int Status(int disk, out int progress) {
         progress = -1;
         try {
             var r = Send(disk, StatusExt, 0, 0, SanitizeCommand, 10);
-            if (!r.Ok) return false;
-            int count = r.Task[1] | (r.Task[2] << 8);
-            bool busy = (r.Task[6] & 0x80) != 0 || (count > 0 && count < 0xFFFF);
-            if (busy) progress = count;
-            return busy;
-        } catch (Exception) { return false; }
+            if (!r.Ok) return NoAnswer;
+            return State(r.Task, r.Previous, out progress);
+        } catch (Exception) { return NoAnswer; }
     }
 
     public static void Start(int disk, uint pattern) {
