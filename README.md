@@ -9,8 +9,7 @@ Windows app that fully erases hard drives, with SMART tests, a health view and P
 ## Prerequisites
 - Windows 10 or 11, run as administrator
 - .NET Framework 4.8 (included in current Windows)
-- smartmontools, for SMART tests and health. The app has an install button, or run `winget install -e --id smartmontools.smartmontools`
-- Windows Package Manager and internet access, for that button
+- smartmontools, for SMART tests and health. The app's install button opens the download page, or run `winget install -e --id smartmontools.smartmontools` in an ordinary Command Prompt
 - For **Drive sanitise** only: the drive connected straight to SATA. A USB adapter will not pass the command through
 
 These and the warnings are shown once on each new install and must be accepted.
@@ -51,7 +50,7 @@ If a drive held client data and you need more than Clear, the standard calls for
 - Erasing needs a backup tick box and `ERASE` followed by the last four characters of the serial typed in
 - The drive's identity is rechecked before the partitions go, and again before each pass
 - A stopped or failed erase is recorded as failed, never as passed
-- Windows tools are started by full path, `smartctl` is only loaded from Program Files, and the installer only runs a copy of winget that Microsoft signed
+- Windows tools are started by full path, `smartctl` is only loaded from Program Files, and the app never runs an installer itself: it runs as administrator, so the install button opens the download page instead
 - Serial numbers are masked on screen, in logs and in file names. They appear in full only on the certificate, where the drive has to be identifiable, and in the health view if you tick **Show full serial number**
 
 ## Where things are kept

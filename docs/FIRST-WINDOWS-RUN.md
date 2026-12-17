@@ -61,7 +61,6 @@ If the app ever vanishes or shows **"Something went wrong"**, the full detail is
 | Display scale | Your scale, e.g. `125%  (120 dpi)` | – | – |
 | Drive list (WMI) | `1 disk(s) visible to Windows` | – | Storage WMI is unavailable; no drives will ever be listed |
 | smartmontools | `C:\Program Files\smartmontools\bin\smartctl.exe` | Not installed yet | – |
-| Package manager | winget found and signed by Microsoft | winget is missing | – |
 | Saved results | `C:\Users\…\Documents\DriveBosher` | – | The app cannot save results, logs or certificates |
 
 **Also look at the main window:**
@@ -70,12 +69,9 @@ If the app ever vanishes or shows **"Something went wrong"**, the full detail is
   read something like `0 plugged in, 1 locked`. The 1 locked is your system drive, hidden
   on purpose. If the system drive appears as a card, **stop**: the drive safety filter is not
   working on this PC.
-- If smartmontools is missing, press **Install Smart Monitoring Tools**, then run Check this
-  PC again. **It may well offer the manual download instead of installing.** That means the
-  signature check refused winget. The `winget.exe` the app checks is a Windows shortcut to the
-  real program, and Windows may not let the check read it. The app then falls back safely to
-  the download page. Install smartmontools by hand, and note what the Package manager row
-  said, so the check can be fixed.
+- If smartmontools is missing, press **Install Smart Monitoring Tools**. It opens the
+  smartmontools download page rather than installing anything itself, because the app runs as
+  administrator. Install it, choose **Refresh**, then run Check this PC again.
 
 **What failure looks like:**
 
