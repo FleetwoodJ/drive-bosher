@@ -36,7 +36,7 @@ public static class Ata {
         previous = new byte[] { (byte)(feature >> 8), (byte)(count >> 8), (byte)(lba >> 24), (byte)(lba >> 32), (byte)(lba >> 40), 0, 0, 0 };
     }
     // Count for OVERWRITE EXT: passes in bits 3:0. Bit 4 (AUSE) and bit 7 (invert between passes) stay clear,
-    // so a failed sanitize leaves the drive locked in its failed state rather than letting it be used again.
+    // so a failed sanitise leaves the drive locked in its failed state rather than letting it be used again.
     public static ushort OverwriteCount(int passes) { return (ushort)(passes & 0x0F); }
     public static ulong OverwriteLba(uint pattern) { return (OverwriteKey << 32) | pattern; }
 
@@ -73,7 +73,7 @@ public static class Ata {
         }
     }
 
-    // Status is harmless, so it doubles as the test of whether this drive can be sanitized at all
+    // Status is harmless, so it doubles as the test of whether this drive can be sanitised at all
     public static bool Supported(int disk, out string why) {
         try {
             var r = Send(disk, StatusExt, 0, 0, SanitizeCommand, 10);

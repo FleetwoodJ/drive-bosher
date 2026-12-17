@@ -1,5 +1,26 @@
 # Changelog
 
+## 1.2 — 17 December 2026
+
+Look and feel. Nothing about how a drive is erased or checked has changed. 94 automated tests pass.
+
+- A drive that is *Not fully cleared* no longer shows a big green PASSED and a tick. The top
+  card now says ERASED, and the ring, icon and sidebar badge take the verdict's colour: red for
+  *Not fully cleared*, amber for *Cannot say for certain*, green only for *Safe to pass on*
+- The top card grows to fit the verdict, so the explanation is never cut off at larger scaling
+- The Activity panel shows only the selected drive's lines, a job's start reads as a heading
+  ("Full erase started") instead of `=== ERASING`, and an empty panel says so
+- Refresh and Export all share one row at the bottom of the sidebar, leaving more room for the list
+- The amber dot on an archive folder explains itself when you point at it
+- Labels inside Settings and the eBay listing use plain capitals; letter-spaced capitals are kept
+  for section headers. The Health window's tiles match the main window's
+- Settings: the warm and hot temperatures are two labelled boxes, lined up with the rest
+- Every dialog has the same space above its buttons, and the Health window has a Close button
+- The help button is labelled Help
+- British spelling: Drive sanitise
+- eBay listing: the postage row has a parcel icon, the description box shows a scroll bar, and a
+  reading the drive did not give is left out instead of printed as a dash
+
 ## 1.1 — 17 December 2026
 
 Fixes found reading the code before the first Windows run. 94 automated tests pass.

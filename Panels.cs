@@ -30,21 +30,25 @@ class DriveCard : Control {
     public string Title { get { return (Text_.Name(Rec) == "" ? (Disk.Model == "" ? Rec.Model : Disk.Model) : Text_.Name(Rec)) + " " + (Disk.Tb > 0 ? Disk.Tb : Rec.Tb) + "TB"; } }
     public Color Colour {
         get {
-            return Stage == "PASSED" ? Theme.Green : Stage == "FAILED" ? Theme.Red : Stage == "READY" || Stage == "ARCHIVED" ? Theme.Dim
+            return Stage == "PASSED" ? (Verdict == Safety.Risk ? Theme.Red : Verdict == Safety.Unknown ? Theme.Amber : Theme.Green) : Stage == "FAILED" ? Theme.Red : Stage == "READY" || Stage == "ARCHIVED" ? Theme.Dim
                 : Theme.Accent;
         }
     }
+    // Once a drive has passed, its colour and badge follow the safety verdict, so a drive that
+    // is not fully cleared never shows green
+    public int Verdict { get { return Stage == "PASSED" ? Safety.Of(Rec) : Safety.No; } }
+    public bool Caution { get { return Verdict == Safety.Risk || Verdict == Safety.Unknown; } }
     public string StageText {
         get {
-            return Stage == "" ? "" : Stage == "ERASING" ? Erasing : Stage == "VERIFYING" ? "Reading back" : Stage == "READING" ? "Reading SMART"
+            return Stage == "" ? "" : Caution ? Safety.Head(Rec) : Stage == "ERASING" ? Erasing : Stage == "VERIFYING" ? "Reading back" : Stage == "READING" ? "Reading SMART"
                 : Stage.Contains("SMART") ? (Stage.StartsWith("FULL") ? "Full SMART test" : "Quick SMART test") : Stage[0] + Stage.Substring(1).ToLower();
         }
     }
-    // Says what is really being written, so a random pass or the drive's own sanitize is not called zeros
+    // Says what is really being written, so a random pass or the drive's own sanitise is not called zeros
     string Erasing {
         get {
             var now = Step >= 0 && Step < Stages.Length ? Stages[Step] : "";
-            return now == "Prepare" ? "Preparing" : now.Contains("random") ? "Writing random data" : now == "Drive sanitize" ? "Sanitizing" : "Writing zeros";
+            return now == "Prepare" ? "Preparing" : now.Contains("random") ? "Writing random data" : now == "Drive sanitise" ? "Sanitising" : "Writing zeros";
         }
     }
     public double Ring { get { return bar.Value; } }
@@ -116,6 +120,7 @@ class Detail : Panel {
     public readonly ScrollList Log; public readonly Toast Note = new Toast();
     readonly Tween ring;
     Rectangle hero, activity;
+    int extra; // how far the top card grows so the verdict is never cut short
     readonly MainForm app;
 
     public Detail(MainForm owner, ScrollList log) {
@@ -126,7 +131,7 @@ class Detail : Panel {
         Full = new Btn("Full SMART test", Kind.Secondary, delegate { app.SelfTest(Card, true); }, "pulse");
         Stop = new Btn("Stop", Kind.Secondary, delegate {
             var c = Card; if (c == null) return;
-            if (c.Unstoppable) { Msg.Info(app, "A drive sanitize runs inside the drive itself and cannot be called off. It carries on even if the PC is restarted, and the drive stays unusable until it finishes.", "This one cannot be stopped"); return; }
+            if (c.Unstoppable) { Msg.Info(app, "A drive sanitise runs inside the drive itself and cannot be called off. It carries on even if the PC is restarted, and the drive stays unusable until it finishes.", "This one cannot be stopped"); return; }
             var why = c.Job == "ERASING" ? "A stopped erase counts as failed."
                 : c.Job == "VERIFYING" ? "Nothing has been written. The check ends with no result."
                 : c.Job.Contains("SMART") ? "The drive is told to end its self-test, and the test is recorded as incomplete."
@@ -145,7 +150,7 @@ class Detail : Panel {
         tip.SetToolTip(Quick, "Ask the drive to check itself, a couple of minutes. Nothing is written.");
         tip.SetToolTip(Full, "Ask the drive to read its whole surface. Hours. Nothing is written.");
         tip.SetToolTip(Erase, "Erase every sector with the method you pick, then read the whole drive back. Hours. Cannot be undone.");
-        tip.SetToolTip(Stop, "Stop the job. A stopped erase counts as failed. A drive sanitize cannot be stopped.");
+        tip.SetToolTip(Stop, "Stop the job. A stopped erase counts as failed. A drive sanitise cannot be stopped.");
         tip.SetToolTip(Health, "Everything the drive reports about itself, attribute by attribute.");
         tip.SetToolTip(Check, "Read the whole drive and confirm every sector is still zero. Writes nothing.");
         tip.SetToolTip(Report, "A certificate of erasure for this drive, as a PDF.");
@@ -174,15 +179,22 @@ class Detail : Panel {
     void Arrange() {
         if (Erase == null) return;
         var U = (Func<float, int>)Theme.U; int m = U(24), w = Width - 2 * m;
-        hero = new Rectangle(m, U(92), w, U(248));
+        extra = 0;
+        var c = Card;
+        if (c != null && !c.Busy && c.Rec.Erased) {
+            int tw = w - U(226) - U(22) - U(24);
+            int need = TextRenderer.MeasureText(Safety.Why(c.Rec), Theme.Font(11.5f), new Size(Math.Max(1, tw), int.MaxValue), TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix).Height;
+            extra = Math.Max(0, need - U(34));
+        }
+        hero = new Rectangle(m, U(92), w, U(248) + extra);
         int y = hero.Bottom - U(56), x = hero.X + U(226);
         foreach (var b in new[] { Erase, Quick, Full }) { b.Location = new Point(x, y); x += b.Width + U(8); }
         Stop.Location = new Point(hero.X + U(226), y);
-        x = m; y = U(576);
+        x = m; y = U(576) + extra;
         foreach (var b in new[] { Health, Check, Report, Listing, ViewLog, Forget }) { if (!b.Visible) continue; b.Location = new Point(x, y); x += b.Width + U(8); }
-        int top = U(634), room = Height - top - U(24);
+        int top = U(634) + extra, room = Height - top - U(24);
         activity = new Rectangle(m, top, w, Math.Max(0, room));
-        Log.Visible = room > U(80);
+        Log.Visible = room > U(80) && Log.Count() > 0;
         int rows = Math.Max(0, (activity.Height - U(56)) / Math.Max(1, Log.RowHeight)); // whole rows only, so none is sliced
         Log.SetBounds(activity.X + U(16), activity.Y + U(44), activity.Width - U(28), rows * Log.RowHeight);
         Log.BackColor = Theme.Surface;
@@ -194,6 +206,8 @@ class Detail : Panel {
         if (activity.Height > U(78)) {
             Theme.Card(g, activity);
             Theme.Text(g, Theme.Spaced("ACTIVITY"), 10.5f, true, Theme.Dim, new Rectangle(activity.X + U(16), activity.Y + U(16), U(240), U(16)));
+            if (Card != null && !Log.Visible)
+                Theme.Text(g, "Nothing yet. Tests and erases on this drive are listed here as they happen.", 12, false, Theme.Dim, new Rectangle(activity.X + U(18), activity.Y + U(46), activity.Width - U(36), U(20)));
         }
         var c = Card;
         if (c == null) { Empty(g, m, w); return; }
@@ -224,8 +238,8 @@ class Detail : Panel {
         Theme.Box(g, new RectangleF(box.X + w / 2f - U(38), cy - U(86), U(76), U(76)), 22, Theme.Raised);
         Icons.Draw(g, "plug", new RectangleF(box.X + w / 2f - U(21), cy - U(69), U(42), U(42)), Theme.Dim);
         Theme.Text(g, app.Archived > 0 ? "No drive plugged in" : "No drives to work on", 21, true, Theme.Fg, new Rectangle(box.X, cy, w, U(30)), TextFormatFlags.HorizontalCenter);
-        Theme.Text(g, app.Archived > 0 ? "Plug a drive in and choose Refresh drives. The drives you have already done are under Archive."
-            : "Plug a drive in, then choose Refresh drives. System, boot and in-use disks are never listed.",
+        Theme.Text(g, app.Archived > 0 ? "Plug a drive in and choose Refresh. The drives you have already done are under Archive."
+            : "Plug a drive in, then choose Refresh. System, boot and in-use disks are never listed.",
             13, false, Theme.Dim, new Rectangle(box.X + U(40), cy + U(34), w - U(80), U(22)), TextFormatFlags.HorizontalCenter);
     }
 
@@ -248,12 +262,12 @@ class Detail : Panel {
             Theme.Text(g, (int)Math.Round(ring.Value * 100) + "%", 34, true, Theme.Fg, new Rectangle(inner.X, inner.Y + U(44), inner.Width, U(44)), TextFormatFlags.HorizontalCenter);
             Theme.Text(g, "complete", 11.5f, false, Theme.Dim, new Rectangle(inner.X, inner.Y + U(88), inner.Width, U(18)), TextFormatFlags.HorizontalCenter);
         } else {
-            var icon = c.Stage == "PASSED" ? "check" : c.Stage == "FAILED" ? "cross" : "drive";
+            var icon = c.Caution ? "warn" : c.Stage == "PASSED" ? "check" : c.Stage == "FAILED" ? "cross" : "drive";
             Icons.Draw(g, icon, new RectangleF(box.X + U(50), box.Y + U(50), U(52), U(52)), c.Stage == "READY" ? Theme.Dim : c.Colour, 2.1f);
         }
 
         int x = hero.X + U(226), w = hero.Right - U(22) - x, y = hero.Y + U(28);
-        var head = c.Busy ? (c.Stage == "VERIFYING" ? "Reading back" : c.StageText) : c.Stage == "PASSED" ? "Passed" : c.Stage == "FAILED" ? "Failed" : c.Archived ? "Archived" : "Ready";
+        var head = c.Busy ? (c.Stage == "VERIFYING" ? "Reading back" : c.StageText) : c.Caution ? "Erased" : c.Stage == "PASSED" ? "Passed" : c.Stage == "FAILED" ? "Failed" : c.Archived ? "Archived" : "Ready";
         Theme.Text(g, head.ToUpper(), 27, true, c.Stage == "READY" ? Theme.Fg : c.Colour, new Rectangle(x - U(2), y, w, U(36))); y += U(38);
         if (c.Busy && c.Rate != "") {
             Theme.Text(g, c.Rate + "   ·   " + c.Amount + "   ·   " + c.Left_, 13, false, Theme.Fg, new Rectangle(x, y, w, U(20))); y += U(21);
@@ -264,11 +278,11 @@ class Detail : Panel {
         }
         if (c.Step >= 0) Steps(g, x, hero.Y + U(112), Math.Min(w, U(96) * c.Stages.Length), c.Step, c.Stages);
         if (!c.Busy && c.Rec.Erased) {
-            int level = Safety.Of(c.Rec), sy = hero.Bottom - U(56) - U(52);
+            int level = Safety.Of(c.Rec), sy = hero.Y + U(140);
             var mood = level == Safety.Clean ? Theme.Green : level == Safety.Risk ? Theme.Red : Theme.Amber;
             Icons.Draw(g, level == Safety.Clean ? "shield" : "warn", new RectangleF(x, sy, U(17), U(17)), mood);
             Theme.Text(g, Safety.Head(c.Rec).ToUpper(), 14, true, mood, new Rectangle(x + U(24), sy - U(3), w - U(24), U(21)));
-            Theme.Text(g, Safety.Why(c.Rec), 11.5f, false, Theme.Dim, new Rectangle(x + U(24), sy + U(19), w - U(24), U(34)), TextFormatFlags.WordBreak);
+            Theme.Text(g, Safety.Why(c.Rec), 11.5f, false, Theme.Dim, new Rectangle(x + U(24), sy + U(19), w - U(24), U(34) + extra), TextFormatFlags.WordBreak);
         } else {
             int wy = hero.Bottom - U(56) - U(32);
             var warn = c.Busy ? "Do not unplug this drive or shut down the PC."

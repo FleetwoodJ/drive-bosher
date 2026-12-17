@@ -173,6 +173,7 @@ static class Icons {
                 case "tag": line(new float[] { 3, 12, 3, 4, 11, 4, 21, 14, 13, 21, 3, 12 }); ring(7.5f, 8.5f, 1.2f); break;
                 case "list": line(new float[] { 9, 6, 20, 6 }); line(new float[] { 9, 12, 20, 12 }); line(new float[] { 9, 18, 20, 18 }); g.FillEllipse(b, 3, 5, 2.4f, 2.4f); g.FillEllipse(b, 3, 11, 2.4f, 2.4f); g.FillEllipse(b, 3, 17, 2.4f, 2.4f); break;
                 case "refresh": g.DrawArc(p, 4, 4, 16, 16, -35, 295); line(new float[] { 19.4f, 2.6f, 18.8f, 7.6f, 13.8f, 7 }); break;
+                case "parcel": line(new float[] { 12, 3, 20, 7.5f, 20, 16.5f, 12, 21, 4, 16.5f, 4, 7.5f, 12, 3 }); line(new float[] { 4, 7.5f, 12, 12, 20, 7.5f }); line(new float[] { 12, 12, 12, 21 }); break;
                 case "download": line(new float[] { 12, 4, 12, 15 }); line(new float[] { 7, 11, 12, 16, 17, 11 }); line(new float[] { 5, 20, 19, 20 }); break;
                 case "sun": ring(12, 12, 4.2f); for (int i = 0; i < 8; i++) { double a = i * Math.PI / 4; g.DrawLine(p, 12 + 7f * (float)Math.Cos(a), 12 + 7f * (float)Math.Sin(a), 12 + 9.2f * (float)Math.Cos(a), 12 + 9.2f * (float)Math.Sin(a)); } break;
                 case "moon": using (var path = new GraphicsPath()) { path.AddArc(4, 4, 16, 16, 35, 270); path.AddBezier(12.1f, 4.1f, 8, 11, 13, 18, 19.1f, 15.5f); g.DrawPath(p, path); } break;

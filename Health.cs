@@ -62,16 +62,16 @@ public class Health {
     }
 
     public Form Window(string title, string bus, string letters) {
-        var f = new Sheet("Health - " + title, 900, 700);
+        var f = new Sheet("Health - " + title, 900, 752);
         Color c = Status == "Good" ? Theme.Green : Status == "Caution" ? Theme.Amber : Status == "Bad" ? Theme.Red : Theme.Dim;
         f.Heading(title, "Drive health, read from SMART", c, Status == "Good" ? "check" : Status == "Unknown" ? "drive" : "warn");
         Action<string, string, int, Color> tile = (k, v, x, col) => f.Controls.Add(new Plate(x, 90, 207, 68, Theme.Surface, (g, p) => {
             Theme.Box(g, new RectangleF(.5f, .5f, p.Width - 1.5f, p.Height - 1.5f), 12, Theme.Raised, Theme.Line);
-            Theme.Text(g, Theme.Spaced(k.ToUpper()), 10.5f, true, Theme.Dim, new Rectangle(Theme.U(12), Theme.U(11), p.Width - Theme.U(16), Theme.U(18)));
+            Theme.Text(g, k.ToUpper(), 11, true, Theme.Dim, new Rectangle(Theme.U(12), Theme.U(11), p.Width - Theme.U(16), Theme.U(18)));
             Theme.Text(g, v, 21, true, col, new Rectangle(Theme.U(10), Theme.U(32), p.Width - Theme.U(14), Theme.U(30)));
         }));
         tile("Overall health", Status, 24, c); tile("Temperature", Temp, 239, Theme.Fg);
-        tile("Power on hours", Hours, 454, Theme.Fg); tile("Power on count", Cycles, 669, Theme.Fg);
+        tile("Power-on hours", Hours, 454, Theme.Fg); tile("Power-on count", Cycles, 669, Theme.Fg);
         var masked = Text_.Mask(Serial);
         Func<string, string, int, int, Label> field = (k, v, x, y) => {
             f.Say(k.ToUpper(), x, y, 120, 20, Theme.Dim, 11);
@@ -109,6 +109,8 @@ public class Health {
         });
         f.Controls.Add(list); f.Controls.Add(frame);
         list.BringToFront();
+        var close = new Btn("Close", Kind.Primary) { DialogResult = DialogResult.OK };
+        f.Footer(close); f.AcceptButton = close; f.CancelButton = close;
         return f;
     }
 }

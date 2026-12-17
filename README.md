@@ -11,7 +11,7 @@ Windows app that fully erases hard drives, with SMART tests, a health view and P
 - .NET Framework 4.8 (included in current Windows)
 - smartmontools, for SMART tests and health. The app has an install button, or run `winget install -e --id smartmontools.smartmontools`
 - Windows Package Manager and internet access, for that button
-- For **Drive sanitize** only: the drive connected straight to SATA. A USB adapter will not pass the command through
+- For **Drive sanitise** only: the drive connected straight to SATA. A USB adapter will not pass the command through
 
 These and the warnings are shown once on each new install and must be accepted.
 
@@ -19,7 +19,7 @@ These and the warnings are shown once on each new install and must be accepted.
 - **Full erase**: removes the partitions, writes over every addressable sector, then reads the whole drive back and checks every byte is zero. Three methods, each explained before you choose it:
   - **One pass of zeros** (NIST SP 800-88 Clear), the usual choice
   - **Three passes** (random, random, zeros), only for a contract that demands it
-  - **Drive sanitize** (NIST SP 800-88 Purge): ATA Sanitize run by the drive's own firmware, then the same full read-back
+  - **Drive sanitise** (NIST SP 800-88 Purge): ATA Sanitize run by the drive's own firmware, then the same full read-back
 - **Check it is empty**: reads a drive back and confirms it is still all zeros, writing nothing
 - Quick and full SMART self-tests, and a health view with every SMART attribute
 - Drive list split into **Active** (plugged in now) and **Archive** (what you have already done, in folders by erase date), with a running tally of drives erased and an amber dot on any archive day holding a drive that did not finish clean
@@ -42,9 +42,9 @@ Three things that pass cannot reach, on any tool that works by overwriting:
 - **Hidden areas (HPA or DCO).** These hide sectors from Windows. Drive Bosher asks smartctl and warns if it reports one, but smartctl does not always detect them. Retail NAS and desktop drives rarely have one; laptop drives with a recovery partition sometimes do.
 - **Solid state drives.** Wear levelling means an overwrite does not touch every flash cell. Use the drive's own secure erase for an SSD.
 
-**So the app checks all three and tells you which you have.** A drive that reports no retired sectors and no hidden area has nowhere for data to hide, so a verified overwrite really did cover everything: the app says *Safe to pass on*. A drive that has retired even one sector, or an SSD or NVMe drive that was overwritten rather than sanitized, says *Not fully cleared*, and the advice is to destroy it rather than pass it on. A drive that does not report how many sectors it has retired gives the app nothing to check, so it says *Cannot say for certain*. The certificate carries the same verdict, the sector counts behind it, and the number of bytes confirmed to read back as zeros.
+**So the app checks all three and tells you which you have.** A drive that reports no retired sectors and no hidden area has nowhere for data to hide, so a verified overwrite really did cover everything: the app says *Safe to pass on*. A drive that has retired even one sector, or an SSD or NVMe drive that was overwritten rather than sanitised, says *Not fully cleared*, and the advice is to destroy it rather than pass it on. A drive that does not report how many sectors it has retired gives the app nothing to check, so it says *Cannot say for certain*. The certificate carries the same verdict, the sector counts behind it, and the number of bytes confirmed to read back as zeros.
 
-If a drive held client data and you need more than Clear, the standard calls for **Purge**: a sanitize run by the drive's own firmware, which reaches retired sectors and hidden areas. Choose **Drive sanitize** for this. Drive Bosher sends ATA Sanitize (overwrite), waits for the drive to report it has finished, then reads the whole drive back as usual; a drive that passes is *Safe to pass on*. It needs a direct SATA connection, cannot be stopped once it starts, and **has never been tested on real hardware**, so try it on a spare drive first.
+If a drive held client data and you need more than Clear, the standard calls for **Purge**: a sanitise run by the drive's own firmware, which reaches retired sectors and hidden areas. Choose **Drive sanitise** for this. Drive Bosher sends ATA Sanitize (overwrite), waits for the drive to report it has finished, then reads the whole drive back as usual; a drive that passes is *Safe to pass on*. It needs a direct SATA connection, cannot be stopped once it starts, and **has never been tested on real hardware**, so try it on a spare drive first.
 
 ## Safety
 - System, boot, page file and app drives are never listed
