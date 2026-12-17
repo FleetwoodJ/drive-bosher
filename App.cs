@@ -16,6 +16,9 @@ using System.Web.Script.Serialization;
 using System.Windows.Forms;
 using Microsoft.Win32.SafeHandles;
 
+// Every DllImport in the app resolves from System32 only, never from the folder the exe sits in
+[assembly: DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+
 // Raw access to \\.\PhysicalDriveN
 static class Raw {
     [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
@@ -575,15 +578,17 @@ partial class MainForm : Form {
             var output = p.StandardOutput.ReadToEnd(); p.WaitForExit(); return output;
         }
     }
-    static int Run(string exe, string args, out string output, int timeout = Timeout.Infinite) {
+    // Two minutes is far longer than any healthy reply; a hung USB bridge must not freeze a job or the window for ever
+    const int SmartWait = 120000;
+    static int Run(string exe, string args, out string output, int timeout = SmartWait) {
         using (var p = Process.Start(new ProcessStartInfo(exe, args) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true })) {
             var reading = p.StandardOutput.ReadToEndAsync();
-            if (!p.WaitForExit(timeout)) { p.Kill(); throw new TimeoutException("smartctl did not answer."); }
+            if (!p.WaitForExit(timeout)) { try { p.Kill(); } catch (Exception) { } throw new TimeoutException("smartctl did not answer."); }
             output = reading.Result; return p.ExitCode;
         }
     }
     // Tries the drive directly, then as a SATA disk behind a USB adapter
-    static string SmartCall(int disk, string args, int timeout = Timeout.Infinite) {
+    static string SmartCall(int disk, string args, int timeout = SmartWait) {
         var exe = Smartctl(); if (exe == null) throw new Exception("smartctl not found. Click Install Smart Monitoring Tools.");
         string o;
         if ((Run(exe, args + " /dev/pd" + disk, out o, timeout) & 3) == 0) return o;
@@ -644,9 +649,18 @@ partial class MainForm : Form {
     }
 
     // Smartctl warns about a Host Protected Area or Device Configuration Overlay, which hides sectors from Windows
+    // The drive's own name, serial and firmware are left out of the search: a serial such as "WD-WCAHPA..." is not a hidden area
     public static string Hidden(string json) {
+        var text = json;
+        try {
+            var all = new JavaScriptSerializer().DeserializeObject(json) as Dictionary<string, object>;
+            if (all != null) {
+                foreach (var key in new[] { "model_name", "model_family", "serial_number", "firmware_version", "wwn", "device", "vendor", "product", "revision" }) all.Remove(key);
+                text = new JavaScriptSerializer().Serialize(all);
+            }
+        } catch (Exception) { } // not JSON: search it as it is
         foreach (var flag in new[] { "HPA", "Host Protected", "DCO", "Device Configuration Overlay" })
-            if (json.IndexOf(flag, StringComparison.OrdinalIgnoreCase) >= 0) return flag.StartsWith("D") ? "DCO" : "HPA";
+            if (text.IndexOf(flag, StringComparison.OrdinalIgnoreCase) >= 0) return flag.StartsWith("D") ? "DCO" : "HPA";
         return null;
     }
     public string HiddenArea(DriveCard c) {
@@ -825,8 +839,12 @@ partial class MainForm : Form {
         try { Msg.Info(null, note, "Something went wrong"); } catch (Exception) { }
     }
 
+    [DllImport("kernel32.dll", SetLastError = true)] static extern bool SetDefaultDllDirectories(uint flags);
+
     [STAThread]
     static void Main(string[] args) {
+        // Runs as administrator, often from Downloads: never load a DLL that someone left beside the exe
+        try { SetDefaultDllDirectories(0x00000800); } catch (Exception) { } // LOAD_LIBRARY_SEARCH_SYSTEM32
         Application.EnableVisualStyles();
         var crashLog = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "DriveBosher", "crash.log");
         Application.ThreadException += delegate(object s, System.Threading.ThreadExceptionEventArgs e) { Died(crashLog, e.Exception); };

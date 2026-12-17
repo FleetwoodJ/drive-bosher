@@ -30,6 +30,11 @@ static class Tests {
 
         Check(Text_.TempLevel(null) == 0 && Text_.TempLevel(49) == 0 && Text_.TempLevel(50) == 1 && Text_.TempLevel(60) == 2, "temperature warning levels");
 
+        Console.WriteLine("Hidden area warning");
+        Check(MainForm.Hidden("{\"model_name\":\"WDC WD40EFRX\",\"serial_number\":\"WD-WCAHPA123456\",\"firmware_version\":\"DCO1\"}") == null, "HPA or DCO inside the serial or firmware is not a hidden area");
+        Check(MainForm.Hidden("{\"smartctl\":{\"messages\":[{\"string\":\"Host Protected Area is enabled\"}]}}") == "HPA", "a reported Host Protected Area is still caught");
+        Check(MainForm.Hidden("not json, but mentions a Device Configuration Overlay") == "DCO", "plain text is still searched");
+
         Console.WriteLine("ATA sanitize command, built without a drive");
         byte[] cur, prev;
         Ata.TaskFiles(Ata.OverwriteExt, Ata.OverwriteCount(1), Ata.OverwriteLba(0), Ata.SanitizeCommand, out cur, out prev);
