@@ -152,7 +152,7 @@ static class Tests {
         Check(Updates.Newer(rel("v1.3").Replace("\"prerelease\":false", "\"prerelease\":true"), "1.2") == null, "a pre-release is not offered");
         Check(Throws<Exception>(() => Updates.Newer("<html>", "1.2")) && Updates.Newer("{}", "1.2") == null, "an unexpected answer offers nothing");
         Check(Updates.Page.StartsWith("https://github.com/") && !Updates.Page.Contains("?"), "the link opened is fixed, not taken from the answer");
-        var pf = "/tmp/db-prefs.txt"; var pr = Prefs.Load(pf); pr.CheckUpdates = false; pr.Save();
+        var pf = Path.Combine(Path.GetTempPath(), "db-prefs.txt"); var pr = Prefs.Load(pf); pr.CheckUpdates = false; pr.Save();
         Check(!Prefs.Load(pf).CheckUpdates, "turning the check off is remembered"); File.Delete(pf);
         Check(Prefs.Load(pf).CheckUpdates, "the check is on unless turned off");
 

@@ -26,7 +26,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - name: Install Mono
         run: |
           sudo apt-get update -qq
@@ -37,7 +37,7 @@ jobs:
         run: sh build.sh
       - name: Test
         run: sh tests/run.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: DriveBosher.exe
           path: DriveBosher.exe
@@ -53,7 +53,7 @@ jobs:
     env:
       MSYS_NO_PATHCONV: '1'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - name: Build
         run: |
           csc=$("/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe" -latest -find 'MSBuild\**\Bin\Roslyn\csc.exe' | head -n 1 | tr -d '\r')
