@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
 using System.Management;
+using System.Runtime.InteropServices;
 using System.Security.Principal;
 using System.Text;
 using System.Windows.Forms;
@@ -17,9 +18,8 @@ public static class SelfCheck {
     public static List<Look> Run(string root, string smartctl) {
         var list = new List<Look>();
         Add(list, "Windows", delegate {
-            var os = Environment.OSVersion;
-            bool modern = os.Version.Major >= 10;
-            return new[] { os.VersionString + (Environment.Is64BitOperatingSystem ? "  (64-bit)" : "  (32-bit)"), modern ? "0" : "1" };
+            int major, build; var name = Windows(out major, out build);
+            return new[] { name + (Environment.Is64BitOperatingSystem ? "  (64-bit)" : "  (32-bit)"), major >= 10 ? "0" : "1" };
         });
         Add(list, "Runtime", delegate { return new[] { "CLR " + Environment.Version + (Environment.Is64BitProcess ? ", 64-bit process" : ", 32-bit process"), "0" }; });
         Add(list, "Administrator", delegate {
@@ -47,6 +47,31 @@ public static class SelfCheck {
         });
         return list;
     }
+    // Environment.OSVersion says 6.2 (Windows 8) on Windows 10 and 11 unless the exe carries a
+    // compatibility manifest, which mcs cannot embed. RtlGetVersion always tells the truth.
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    struct OsInfo {
+        public int Size, Major, Minor, Build, Platform;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string Service;
+        public short ServiceMajor, ServiceMinor, Suite; public byte Product, Reserved;
+    }
+    [DllImport("ntdll.dll")] static extern int RtlGetVersion(ref OsInfo info);
+    public static string Windows(out int major, out int build) {
+        try {
+            var v = new OsInfo { Size = Marshal.SizeOf(typeof(OsInfo)) };
+            if (RtlGetVersion(ref v) == 0) { major = v.Major; build = v.Build; return Name(v.Major, v.Minor, v.Build, v.Product); }
+        } catch (Exception) { }
+        var os = Environment.OSVersion; major = os.Version.Major; build = os.Version.Build;
+        return os.VersionString;
+    }
+    // Product 1 is a desktop edition; anything else is a server
+    public static string Name(int major, int minor, int build, int product) {
+        string name = product != 1 ? "Windows Server"
+            : major >= 10 ? (build >= 22000 ? "Windows 11" : "Windows 10")
+            : major == 6 && minor == 3 ? "Windows 8.1" : major == 6 && minor == 2 ? "Windows 8" : major == 6 && minor == 1 ? "Windows 7" : "Windows";
+        return name + ", version " + major + "." + minor + ", build " + build;
+    }
+
     static void Add(List<Look> list, string what, Func<string[]> look) {
         try { var r = look(); list.Add(new Look(what, r[0], int.Parse(r[1]))); }
         catch (Exception ex) { list.Add(new Look(what, "Failed: " + ex.Message, 2)); }

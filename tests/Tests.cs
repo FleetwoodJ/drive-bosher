@@ -124,6 +124,12 @@ static class Tests {
         var hdd = new Record { EraseResult = "Passed", Healthy = true, Mode = Erasure.Clear, Reallocated = 0, Pending = 0, Rpm = 7200 };
         Check(Safety.Of(hdd) == Safety.Clean, "a clean hard drive is Safe to pass on");
 
+        Console.WriteLine("Windows version in Check this PC");
+        Check(SelfCheck.Name(10, 0, 26100, 1) == "Windows 11, version 10.0, build 26100", "build 22000 and up is Windows 11");
+        Check(SelfCheck.Name(10, 0, 19045, 1).StartsWith("Windows 10,"), "an earlier build is Windows 10");
+        Check(SelfCheck.Name(10, 0, 26100, 3).StartsWith("Windows Server,"), "a server is not called Windows 11");
+        Check(SelfCheck.Name(6, 1, 7601, 1).StartsWith("Windows 7,"), "Windows 7 is named");
+
         Console.WriteLine("Accent colours");
         Check(Accents.Names.Length == Accents.All.GetLength(0), "every tone has a name and a colour");
         Check(Accents.Names[0] == "Indigo" && Accents.All[0, 0] == 0x7C7CFF, "indigo is the default");

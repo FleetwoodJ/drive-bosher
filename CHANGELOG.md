@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Check this PC named Windows 10 and 11 as "Windows NT 6.2", which is Windows 8, and flagged
+  it as out of date. Windows gives that answer to any program without a compatibility
+  manifest. The app now asks Windows for its real version, and names it: "Windows 11, version
+  10.0, build 26100". The crash log uses the same name. Found when the app was first run on
+  Windows, in GitHub's automated checks. 115 automated tests pass
+
 ## 1.3 — 17 December 2026
 
 A licence and no-warranty notice, a safer verdict for drives unplugged since their erase, and
