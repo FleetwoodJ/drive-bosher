@@ -85,7 +85,7 @@ These come from Joseph directly and they are the reason the app exists.
 
 Everything left needs a Windows machine:
 
-- First real run. Start with **Check this PC** in the `?` menu before touching a drive.
+- First real run. Start with **Check this PC**, under **Help**, before touching a drive.
 - ATA Sanitize against a sacrificial drive over direct SATA (not USB).
 - The hidden-area check over direct SATA, ideally on a drive with an HPA set (`hdparm -N` on Linux can set one).
 - Cross-check the health readings against CrystalDiskInfo.
@@ -97,4 +97,4 @@ Everything left needs a Windows machine:
 
 `https://github.com/FleetwoodJ/drive-bosher` (private). Each release is tagged `vX.Y`, matches
 `Text_.Version` in `Core.cs` and the top entry of `CHANGELOG.md`, and has `DriveBosher.zip`
-attached, built from the tagged commit with `sh build.sh`. The latest is `v1.1`.
+attached, built from the tagged commit with `sh build.sh`. The latest is `v1.2`.
