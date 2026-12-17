@@ -94,6 +94,6 @@ Everything left needs a Windows machine:
 
 ## Repository
 
-`https://github.com/FleetwoodJ/drive-bosher` (private). Release `v1.0` is published with a
-zipped build attached. Note the asset predates the commits that added the version stamp,
-the sidebar work and the `WinVerifyTrust` hardening — rebuild and replace it.
+`https://github.com/FleetwoodJ/drive-bosher` (private). Each release is tagged `vX.Y`, matches
+`Text_.Version` in `Core.cs` and the top entry of `CHANGELOG.md`, and has `DriveBosher.zip`
+attached, built from the tagged commit with `sh build.sh`. The latest is `v1.1`.

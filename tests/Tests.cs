@@ -116,7 +116,7 @@ static class Tests {
         Check(one.Contains("Page 1 of 1") && raw.Contains("Page 3 of 3"), "pages are numbered");
         // A certificate has to name the drive, so the full serial belongs on it
         Check(raw.Contains("SERIAL-ABCD"), "the certificate carries the full serial number");
-        Check(raw.Contains("Certificate of Erasure") && raw.Contains("NIST SP 800-88 Clear") && raw.Contains("Drive Bosher 1.0"), "it names the method and the tool");
+        Check(raw.Contains("Certificate of Erasure") && raw.Contains("NIST SP 800-88 Clear") && raw.Contains(Text_.Tool), "it names the method and the tool");
         Check(Pdf.Number_(r).StartsWith("DB-") && Pdf.Fingerprint(r).Length == 32, "every certificate has a number and a fingerprint");
         var changed = new Record { Model = r.Model, Serial = r.Serial, Size = r.Size, EraseResult = "Passed", TestResult = "Passed", Verified = 1 };
         Check(Pdf.Fingerprint(changed) != Pdf.Fingerprint(r), "the fingerprint changes when the record does");
