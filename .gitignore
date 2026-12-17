@@ -1,4 +1,5 @@
 *.exe
+.DS_Store
+Exports/
 Logs/
 Results/
-Exports/

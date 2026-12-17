@@ -1,0 +1,99 @@
+# Drive Bosher
+
+A Windows desktop app that fully erases hard drives, runs SMART tests, and issues a
+certificate of erasure. Written for Joseph, who refurbishes and resells drives and needs
+to be able to say honestly that nothing on a drive can be recovered.
+
+**Status: never yet run on Windows.** It compiles clean, 64 automated tests pass, and the
+erase and read-back code has been exercised against a disk image through a C shim. No part
+of it has executed against real hardware. The first Windows run is the next milestone.
+
+## Build and test
+
+Built on Linux/macOS with Mono's C# compiler, targeting .NET Framework 4.8 so the exe runs
+on stock Windows with nothing to install.
+
+```sh
+sh build.sh        # produces DriveBosher.exe
+sh tests/run.sh    # 64 tests, must all pass before a commit
+```
+
+Needs `mono` (`brew install mono` on macOS). There is no .NET SDK dependency and no
+project file — `build.sh` is a single `mcs` invocation listing every source file. **A new
+.cs file must be added to both `build.sh` and `tests/run.sh`.**
+
+### Seeing the UI without Windows
+
+The app runs under Mono on a virtual X display, which is how every design decision so far
+has been reviewed:
+
+```sh
+Xvfb :99 -screen 0 1600x1100x24 &
+DISPLAY=:99 mono DriveBosher.exe --demo --still &
+DISPLAY=:99 import -window root shot.png
+```
+
+Switches: `--demo` (fake drives, touches no hardware), `--still` (no animation),
+`--light`, `--scale=1.25`, `--demo-bare` (no drive plugged in), `--select=N`,
+`--method=N`, `--demo-listing`, `--demo-check`.
+
+## How the code is laid out
+
+| File | What's in it |
+|---|---|
+| `App.cs` | `MainForm`, the sidebar, every job (test, erase, verify), raw disk I/O in `Raw`, diskpart, smartctl, crash handler |
+| `Ata.cs` | ATA Sanitize via `IOCTL_ATA_PASS_THROUGH_DIRECT`. **Never tested on real hardware** |
+| `Check.cs` | The "Check this PC" self-check report |
+| `Core.cs` | Data types (`Disk`, `Smart`, `Record`, `Safety`, `Erasure`) and all user-facing wording in `Text_` |
+| `Ui.cs` | Theme, icons, and every custom control |
+| `Panels.cs` | `DriveCard` (sidebar) and `Detail` (the right-hand pane) |
+| `Dialogs.cs` | Confirmations, settings, help, eBay listing builder, self-check window |
+| `Health.cs` | CrystalDiskInfo-style attribute view |
+| `Pdf.cs` | The certificate of erasure, written by hand — no PDF library |
+
+Everything is drawn with GDI+. There is no XAML, no designer file, no third-party package.
+
+## Rules that must not be broken
+
+These come from Joseph directly and they are the reason the app exists.
+
+1. **An erase must leave nothing recoverable, on every sector.** Every pass is followed by
+   a full read-back that checks every byte. A stopped, failed, or partial erase is recorded
+   as *failed* — never as passed. `Raw.Pass` deliberately catches nothing so no failure can
+   be swallowed.
+2. **ATA Sanitize is an additional option, not a replacement.** The three methods (Clear,
+   three-pass, Purge) sit alongside each other and the user picks one.
+3. **Never overstate what was achieved.** If SMART reports retired sectors or a hidden area,
+   the verdict is "Not fully cleared" with the reason. Without SMART it is "Cannot say for
+   certain". Only a clean erase earns "Safe to pass on".
+4. **Serial numbers are masked** on screen, in logs and in file names. They appear in full
+   only on the certificate, where the drive has to be identifiable.
+
+## Working with Joseph
+
+- **Show renders before building or redesigning any UI.** He has said this repeatedly. Take
+  a screenshot with the method above and show it before committing to a direction.
+- **Answer every question in his message before starting new work.** He has called this out.
+- **Capitals in headings and sub-headings**; letter-spaced caps for section headers, plain
+  caps for labels inside cards.
+- **Consistent spacing throughout** — he notices.
+- British English. Plain language in the UI: "Check it is empty", not "Verify".
+- Don't over-engineer. His words: "just a simple app that completely wipes disks with some
+  added SMART features and reporting — that is all I want."
+
+## What remains
+
+Everything left needs a Windows machine:
+
+- First real run. Start with **Check this PC** in the `?` menu before touching a drive.
+- ATA Sanitize against a sacrificial drive over direct SATA (not USB).
+- Cross-check the health readings against CrystalDiskInfo.
+- Code signing — the exe is unsigned, so Windows warns on launch.
+- `Trusted()` in `App.cs` calls `WinVerifyTrust` and has never executed; if it misbehaves
+  the only symptom is the Install button offering the manual download instead.
+
+## Repository
+
+`https://github.com/FleetwoodJ/drive-bosher` (private). Release `v1.0` is published with a
+zipped build attached. Note the asset predates the commits that added the version stamp,
+the sidebar work and the `WinVerifyTrust` hardening — rebuild and replace it.
