@@ -35,12 +35,21 @@ static class Tests {
         Ata.TaskFiles(Ata.OverwriteExt, Ata.OverwriteCount(1), Ata.OverwriteLba(0), Ata.SanitizeCommand, out cur, out prev);
         Check(cur[6] == 0xB4, "the command byte is SANITIZE DEVICE");
         Check(cur[0] == 0x14 && prev[0] == 0x00, "the feature is OVERWRITE EXT");
-        Check(cur[1] == 0x11, "one pass, finishing on the pattern itself");
+        Check(cur[1] == 0x01, "one pass, with the failure-mode and invert bits left clear");
         Check(cur[5] == 0x40, "LBA mode is set");
         Check(prev[3] == 0x57 && prev[4] == 0x4F, "the drive's required key sits in LBA 47:32");
         Ata.TaskFiles(Ata.StatusExt, 0, 0, Ata.SanitizeCommand, out cur, out prev);
         Check(cur[0] == 0 && cur[1] == 0 && cur[6] == 0xB4, "the status command asks for nothing and changes nothing");
-        Check(Ata.OverwriteCount(3) == 0x13 && Ata.OverwriteLba(0xDEADBEEF) == 0x4F57DEADBEEFUL, "pass count and pattern are packed where the drive looks for them");
+        Check(Ata.OverwriteCount(3) == 0x03 && Ata.OverwriteLba(0xDEADBEEF) == 0x4F57DEADBEEFUL, "pass count and pattern are packed where the drive looks for them");
+        int progress = 0;
+        // A SANITIZE STATUS EXT reply: current task file (error, count, LBA low, mid, high, device, status) and previous (count high is [1])
+        Func<byte, byte, byte, byte, int> state = (countHigh, lbaLow, lbaMid, status) =>
+            Ata.State(new byte[] { 0, 0, lbaLow, lbaMid, 0, 0x40, status, 0 }, new byte[] { 0, countHigh, 0, 0, 0, 0, 0, 0 }, out progress);
+        Check(state(0x40, 0x00, 0x80, 0x50) == Ata.Working && progress == 0x8000, "in progress is read from the count high byte, progress from LBA 15:0");
+        Check(state(0x40, 0x00, 0x00, 0x50) == Ata.Working, "a progress figure ending in zero is not taken as finished");
+        Check(state(0x80, 0xFF, 0xFF, 0x50) == Ata.Done, "finished without error is Done, whatever the progress figure says");
+        Check(state(0x00, 0xFF, 0xFF, 0x50) == Ata.Failed, "not running and not finished cleanly is Failed");
+        Check(state(0xC0, 0x00, 0x10, 0x51) == Ata.Failed, "an aborted status command is Failed");
 
         Console.WriteLine("What each method is");
         foreach (var m in Erasure.All) {
@@ -53,6 +62,15 @@ static class Tests {
         Check(Safety.Of(purged) == Safety.Clean, "a sanitized drive is clean even with retired sectors");
         var wiped = new Record { EraseResult = "Passed", TestResult = "Passed", Healthy = true, Mode = Erasure.Clear, Reallocated = 9 };
         Check(Safety.Of(wiped) == Safety.Risk, "an overwritten drive with retired sectors is not");
+        var ssd = new Record { EraseResult = "Passed", Healthy = true, Mode = Erasure.Clear, Reallocated = 0, Pending = 0, Rpm = 0 };
+        Check(Safety.Of(ssd) == Safety.Risk && Safety.Why(ssd).Contains("solid state"), "an overwritten SSD is never Safe to pass on");
+        var nvme = new Record { EraseResult = "Passed", Healthy = true, Mode = Erasure.Clear, Reallocated = 0, Link = "NVMe" };
+        Check(Safety.Of(nvme) == Safety.Risk, "nor is an overwritten NVMe drive");
+        var blind = new Record { EraseResult = "Passed", Healthy = true, Mode = Erasure.Clear, Rpm = 7200 };
+        Check(Safety.Of(blind) == Safety.Unknown, "SMART with no retired-sector count cannot say for certain");
+        blind.Pending = 2; Check(Safety.Of(blind) == Safety.Risk, "but pending sectors still mean not fully cleared");
+        var hdd = new Record { EraseResult = "Passed", Healthy = true, Mode = Erasure.Clear, Reallocated = 0, Pending = 0, Rpm = 7200 };
+        Check(Safety.Of(hdd) == Safety.Clean, "a clean hard drive is Safe to pass on");
 
         Console.WriteLine("Accent colours");
         Check(Accents.Names.Length == Accents.All.GetLength(0), "every tone has a name and a colour");
@@ -78,14 +96,16 @@ static class Tests {
         Check(Text_.Title(r).Length <= 80 && Text_.Title(r).Contains("IronWolf Pro 10TB"), "title fits eBay's 80 characters");
         Check(Text_.Description(r, "").Contains("Tested and working"), "passed drive is called working");
         r.Pending = 8; Check(Pdf.Verdict(r) == "FAIL", "pending sectors are FAIL"); r.Pending = 0;
+        r.Reallocated = 3; Check(Pdf.Verdict(r) == "NOT FULLY CLEARED", "retired sectors never get a PASS badge"); r.Reallocated = 0;
         r.TestResult = "Failed";
         Check(!Text_.Description(r, "").Contains("Tested and working") && Pdf.Verdict(r) == "FAIL", "failed drive is not called working");
         r.TestResult = "Passed"; r.EraseResult = "Failed"; Check(Pdf.Verdict(r) == "FAIL", "failed or stopped erase is FAIL");
         r.EraseResult = "Not run"; Check(Pdf.Verdict(r) == "NOT ERASED", "unerased drive never shows PASS");
         r.EraseResult = "Passed";
         Check(r.IsOtherDrive(Smart.Parse(Json("SERIAL-WXYZ"))), "a different drive in the same dock is noticed");
-        var other = new Record(); other.Apply(s); other.EraseResult = "Passed"; other.ForgetResults();
+        var other = new Record(); other.Apply(s); other.EraseResult = "Passed"; other.Verified = 512; other.CheckedDate = "1 Dec 2026 09:00"; other.Mode = Erasure.Purge; other.ForgetResults();
         Check(!other.Erased && other.SmartSerial == "", "its old results are cleared");
+        Check(other.Verified == 0 && other.CheckedDate == "" && other.Mode == "", "including the bytes read back and the last check");
 
         var pdf = "/tmp/db-report.pdf"; Pdf.Write(pdf, new[] { r, r });
         var raw = Encoding.GetEncoding(28591).GetString(File.ReadAllBytes(pdf));
@@ -102,12 +122,14 @@ static class Tests {
         Check(Pdf.Fingerprint(changed) != Pdf.Fingerprint(r), "the fingerprint changes when the record does");
         Check(!raw.Contains("(?)") && !raw.Contains("?  "), "no character the PDF fonts cannot print");
         Check(Throws<InvalidOperationException>(() => Pdf.Write(pdf + ".x", new Record[0])), "empty export is refused");
+        Pdf.Write(pdf, Enumerable.Repeat(r, 40).ToArray());
+        Check(File.ReadAllText(pdf, Encoding.GetEncoding(28591)).Contains("more, each on its own page"), "a long summary says how many drives it could not fit");
 
         Console.WriteLine("Erase and read-back (real code, image file in place of a disk)");
         const int size = (9 << 20) + 512; // deliberately not a whole number of 4 MiB chunks
         var image = "/tmp/db-disk.img"; var junk = new byte[size]; new Random(1).NextBytes(junk); File.WriteAllBytes(image, junk);
         Environment.SetEnvironmentVariable("DB_IMAGE", image);
-        Check(Throws<Exception>(() => Raw.Pass(1, size, Raw.Verify, () => false, (a, b) => { })), "read-back rejects a disk with data on it");
+        Check(Throws<DataFound>(() => Raw.Pass(1, size, Raw.Verify, () => false, (a, b) => { })), "read-back rejects a disk with data on it, as data found");
         Check(Throws<Exception>(() => Raw.Pass(1, 2000L << 30, Raw.Zeros, () => false, (a, b) => { })) && File.ReadAllBytes(image).SequenceEqual(junk), "wrong size: refused, nothing written");
         Check(Throws<OperationCanceledException>(() => Raw.Pass(1, size, Raw.Zeros, () => true, (a, b) => { })), "Stop cancels the pass");
         long last = 0; Raw.Pass(1, size, Raw.Zeros, () => false, (done, all) => last = done);

@@ -1,5 +1,25 @@
 # Changelog
 
+## Unreleased
+
+Fixes found reading the code before the first Windows run. 77 automated tests pass.
+
+- Drive sanitize: the drive's progress and finished state are now read from the registers the
+  ATA standard puts them in. Before, the erase would most likely have hung or ended early. A
+  sanitize the drive reports as failed, or a drive that stops answering, is now recorded as failed
+- Drive sanitize: the failure-mode bit is no longer set on the command
+- An overwritten SSD or NVMe drive is now *Not fully cleared*, never *Safe to pass on*
+- A drive whose SMART gives no count of retired sectors is now *Cannot say for certain*
+- The certificate badge no longer says PASS when the verdict is *Not fully cleared*
+- Bytes confirmed zero and the last check are cleared when a new erase starts, when a drive is
+  reused, and when a different drive turns up in the same dock, so old results never vouch for it
+- Check it is empty that finds data on a drive recorded as erased now takes that erase off the record
+- Serial numbers are masked in the saved results and log file names, and on the erase confirmation
+- The certificate's fingerprint covers the erase method
+- The summary page of Export all says how many drives it could not fit
+- The drive card says what is being written: random data, zeros, or the drive sanitizing
+- The help sheet no longer says the PDF masks the serial number
+
 ## 1.0 — 17 December 2026
 
 First version. Compiles clean and passes 64 automated tests, including the real erase and

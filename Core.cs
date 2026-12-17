@@ -57,6 +57,7 @@ public class Record {
     public void ForgetResults() {
         TestType = ""; TestResult = "Not run"; TestDate = ""; EraseResult = "Not run"; EraseDate = ""; EraseTime = "";
         SmartSerial = ""; HoursFirst = null;
+        Verified = 0; CheckedDate = ""; Hidden = ""; Mode = ""; Passes = 0;
     }
     public void Apply(Smart s) {
         if (s.Model != "") Model = s.Model; if (s.Serial != "") Serial = SmartSerial = s.Serial;
@@ -78,11 +79,13 @@ public static class Safety {
     public static int Of(Record r) {
         if (!r.Erased) return No;
         if (r.Mode == Erasure.Purge) return Clean; // the firmware reached the parts overwriting cannot
+        if (Solid(r)) return Risk;                  // wear levelling keeps old copies an overwrite never touches
         if (r.Hidden != "") return Risk;
-        if (r.Reallocated == null && r.Healthy == null) return Unknown;
         if ((r.Reallocated ?? 0) > 0 || (r.Pending ?? 0) > 0) return Risk;
+        if (r.Reallocated == null) return Unknown;  // no count of retired sectors, so nothing to say they are none
         return Clean;
     }
+    public static bool Solid(Record r) { return r.Rpm == 0 || r.Link == "NVMe"; }
     public static string Head(Record r) {
         switch (Of(r)) {
             case Clean: return "Safe to pass on";
@@ -98,10 +101,11 @@ public static class Safety {
                     ? "The drive sanitized itself from its own firmware, which reaches retired sectors and hidden areas that overwriting cannot, and the whole drive then read back as zeros. This is what NIST calls Purge."
                     : "Every sector that has ever held data was overwritten with zeros and read back. The drive reports no retired sectors and no hidden area, so nothing was left behind.";
             case Risk:
+                if (Solid(r)) return "This is a solid state drive. It keeps spare copies of old data in flash that overwriting never reaches. If this drive held anything sensitive, destroy it, or use Drive sanitize or the maker's own secure erase.";
                 if (r.Hidden != "") return "The drive reports a " + r.Hidden + ", an area hidden from Windows that overwriting cannot reach. If this drive held anything sensitive, destroy it instead of passing it on.";
                 return "This drive has retired " + Text_.V((r.Reallocated ?? 0) + (r.Pending ?? 0)) + " sector(s) as bad. Overwriting cannot reach a retired sector, so old data may still sit there. If this drive held anything sensitive, destroy it instead of passing it on.";
             case Unknown:
-                return "The erase passed, but without SMART data there is no way to check whether this drive has retired any sectors. Install smartmontools and press Refresh drives, then run Check it is empty.";
+                return "The erase passed, but the drive has not reported how many sectors it has retired, so there is no way to say none were left behind. If smartmontools is missing, install it and press Refresh drives.";
             default:
                 return "Until the drive has been erased and read back, assume everything that was on it is still there.";
         }

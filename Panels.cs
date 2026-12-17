@@ -36,8 +36,15 @@ class DriveCard : Control {
     }
     public string StageText {
         get {
-            return Stage == "" ? "" : Stage == "ERASING" ? "Writing zeros" : Stage == "VERIFYING" ? "Reading back" : Stage == "READING" ? "Reading SMART"
+            return Stage == "" ? "" : Stage == "ERASING" ? Erasing : Stage == "VERIFYING" ? "Reading back" : Stage == "READING" ? "Reading SMART"
                 : Stage.Contains("SMART") ? (Stage.StartsWith("FULL") ? "Full SMART test" : "Quick SMART test") : Stage[0] + Stage.Substring(1).ToLower();
+        }
+    }
+    // Says what is really being written, so a random pass or the drive's own sanitize is not called zeros
+    string Erasing {
+        get {
+            var now = Step >= 0 && Step < Stages.Length ? Stages[Step] : "";
+            return now == "Prepare" ? "Preparing" : now.Contains("random") ? "Writing random data" : now == "Drive sanitize" ? "Sanitizing" : "Writing zeros";
         }
     }
     public double Ring { get { return bar.Value; } }
